@@ -22,6 +22,13 @@ from gnn_fraud.chebii import (
 )
 from gnn_fraud.cs import correct_and_smooth, correct_scores, smooth_scores
 from gnn_fraud.dagnn import DAGNN, hop_attention
+from gnn_fraud.dropedge import (
+    DropEdgeGCN,
+    DropEdgeLayer,
+    all_edges,
+    masked_norm_weights,
+    sample_keep_mask,
+)
 from gnn_fraud.edge_cls import (
     EdgeHead,
     edge_labels,
@@ -96,6 +103,7 @@ from gnn_fraud.train import (
     train_cheb,
     train_chebii,
     train_dagnn,
+    train_dropedge,
     train_edge_cls,
     train_fagcn,
     train_film,
@@ -155,6 +163,11 @@ __all__ = [
     "correct_scores",
     "smooth_scores",
     "DAGNN",
+    "DropEdgeGCN",
+    "DropEdgeLayer",
+    "all_edges",
+    "masked_norm_weights",
+    "sample_keep_mask",
     "FiLMLayer",
     "GATLayer",
     "GATv2Layer",
@@ -259,6 +272,7 @@ __all__ = [
     "train_cheb",
     "train_chebii",
     "train_dagnn",
+    "train_dropedge",
     "train_edge_cls",
     "train_edge_head",
     "train_fagcn",
