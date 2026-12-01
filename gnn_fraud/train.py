@@ -27,6 +27,7 @@ from gnn_fraud.gatv2 import GraphAttentionV2
 from gnn_fraud.gcn import GraphConvolution
 from gnn_fraud.fagcn import FAGCN
 from gnn_fraud.gconv import GraphConvNet
+from gnn_fraud.gmm import GraphGMM
 from gnn_fraud.gcnii import GraphGCNII
 from gnn_fraud.gin import GraphIsomorphism
 from gnn_fraud.h2gcn import GraphH2GCN
@@ -2588,6 +2589,72 @@ def train_graphnorm(
         pos_weight = 3.0
     model = GraphNormGCN(graph.feature_dim, hidden_dim=hidden_dim,
                          n_layers=n_layers, lr=lr, seed=seed)
+    labels = {v: graph.labels[v] for v in train_ids}
+    rng = random.Random(seed)
+    train_ids = list(train_ids)
+    history: dict[str, list[float]] = {"train_loss": [], "val_loss": []}
+    best_val = float("inf")
+    best_state = None
+    bad_epochs = 0
+    for _ in range(epochs):
+        rng.shuffle(train_ids)
+        batch_losses = []
+        for i in range(0, len(train_ids), batch_size):
+            batch = train_ids[i:i + batch_size]
+            batch_losses.append(
+                model.train_batch(graph, batch, labels,
+                                  pos_weight=pos_weight))
+        history["train_loss"].append(sum(batch_losses) / len(batch_losses))
+        val_loss = _val_loss(model, graph, val_ids)
+        history["val_loss"].append(val_loss)
+        if val_loss < best_val - 1e-6:
+            best_val = val_loss
+            best_state = model.state_dict()
+            bad_epochs = 0
+        else:
+            bad_epochs += 1
+            if bad_epochs >= patience:
+                break
+    if best_state is not None:
+        model.load_state_dict(best_state)
+    return model, history
+
+
+def train_gmm(
+    graph,
+    train_ids: list[int] | None = None,
+    val_ids: list[int] | None = None,
+    hidden_dim: int = 16,
+    n_kernels: int = 4,
+    lr: float = 0.5,
+    batch_size: int = 64,
+    epochs: int = 100,
+    patience: int = 25,
+    seed: int = 0,
+    pos_weight: float | None = None,
+) -> tuple[GraphGMM, dict]:
+    """Train a MoNet / GMMConv model with early stopping on
+    validation loss and best-checkpoint restore. Same protocol
+    as :func:`train_graphnorm`: the degree pseudo-coordinates
+    need the whole graph, so each step embeds every node and
+    scores the batch's targets (see :mod:`gnn_fraud.gmm`).
+
+    The default schedule is the GCN family's (100 epochs,
+    patience 25, lr 0.5).
+
+    Args:
+        n_kernels: Gaussian kernels per layer, each with its
+            own centre, width and weight matrix.
+        pos_weight: upweighting of fraud examples in the
+            training loss. Defaults to 3.0, the same value
+            :func:`train_sage` uses.
+    """
+    if train_ids is None or val_ids is None:
+        train_ids, val_ids = train_val_split(graph.labels, seed=seed)
+    if pos_weight is None:
+        pos_weight = 3.0
+    model = GraphGMM(graph.feature_dim, hidden_dim=hidden_dim,
+                     n_kernels=n_kernels, lr=lr, seed=seed)
     labels = {v: graph.labels[v] for v in train_ids}
     rng = random.Random(seed)
     train_ids = list(train_ids)

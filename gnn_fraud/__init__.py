@@ -54,6 +54,7 @@ from gnn_fraud.gconv import GraphConvLayer, GraphConvNet
 from gnn_fraud.ggnn import GGNN
 from gnn_fraud.gcnii import GCNIIConv, GraphGCNII
 from gnn_fraud.gin import GINLayer, GraphIsomorphism
+from gnn_fraud.gmm import GMMConvLayer, GraphGMM, gaussian_kernel_weights, pseudo_coordinate
 from gnn_fraud.gpr import GPRGNN, ppr_gamma_init, propagate_hidden
 from gnn_fraud.h2gcn import GraphH2GCN, H2GCNLayer
 from gnn_fraud.generator import FEATURE_NAMES, GraphGenerator
@@ -117,6 +118,7 @@ from gnn_fraud.train import (
     train_gconv,
     train_graphnorm,
     train_gin,
+    train_gmm,
     train_gpr,
     train_h2gcn,
     train_hetero,
@@ -183,6 +185,10 @@ __all__ = [
     "H2GCNLayer",
     "GGNN",
     "GINLayer",
+    "GMMConvLayer",
+    "GraphGMM",
+    "gaussian_kernel_weights",
+    "pseudo_coordinate",
     "Graph",
     "GraphAttention",
     "GraphAttentionV2",
@@ -291,6 +297,7 @@ __all__ = [
     "train_graphnorm",
     "train_gcnii",
     "train_gin",
+    "train_gmm",
     "train_gpr",
     "train_h2gcn",
     "train_hetero",
