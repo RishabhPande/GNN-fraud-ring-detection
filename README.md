@@ -4,7 +4,7 @@
 [![DOI](https://zenodo.org/badge/23749421.svg)](https://doi.org/10.5281/zenodo.23749421)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen)
-![Tests](https://img.shields.io/badge/tests-498%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-507%20passing-brightgreen)
 [![Tests](https://github.com/RishabhPande/GNN-fraud-ring-detection/actions/workflows/tests.yml/badge.svg)](https://github.com/RishabhPande/GNN-fraud-ring-detection/actions/workflows/tests.yml)
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/RishabhPande/GNN-fraud-ring-detection)
 
@@ -28,7 +28,7 @@ This repo generates that pattern synthetically and learns it with graph neural n
 | SGC, AUC, seed 9 | 0.411 |
 | GATv2, AUC, seed 8 | 0.467 |
 
-Test suite: 498 tests. Full per-seed table in Results below.
+Test suite: 507 tests. Full per-seed table in Results below.
 
 ## Try it in 30 seconds
 
@@ -934,6 +934,33 @@ a degree pattern, and the kernels are a learned readout of
 exactly that pattern. One seed only, and MoNet is not yet
 in the seed sweep, like the other recent headlines.
 
+Same protocol with an NGCF (`examples/ngcf_example.py`): two
+propagation layers whose message from a neighbour carries an
+interaction term alongside the additive one -
+`W1 @ h_u + W2 @ (h_v * h_u)` under the self-looped symmetric
+normalisation - so the message depends on the pair, not just
+the neighbour:
+
+```
+NGCF (interaction prop)             0.09     0.500   1.000   0.667   0.935
+GCN (2-layer, normalized)           0.25     0.500   1.000   0.667   0.954
+MLP (features only)                 0.18     1.000   0.667   0.800   0.769
+```
+
+NGCF lands just under the plain GCN on the seed-7 dense ring
+(AUC 0.935 vs 0.954, same F1 0.667), and the post-hoc ablation
+in the example is the honest part: zeroing the trained model's
+interaction matrices leaves the ranking *better*, not worse
+(AUC 0.954, same F1), so on this graph the interaction term is
+not carrying the decision even though it trains (W2 Frobenius
+norms 2.374 and 2.357, well off a dead term). The additive path
+trained alongside it does the ranking, and the pairwise term -
+which needs both endpoints active in the same dimension to
+fire - finds nothing in a ring whose members are camouflaged
+to look like everyone else pairwise as well as individually.
+One seed only, and NGCF is not yet in the seed sweep, like the
+other recent headlines.
+
 ## What's inside
 
 * **Generate** (`generator.py`): N account nodes, six normalized features. Benign accounts wire sparsely at random; a planted ring forms a dense subgraph with near-camouflaged features. Weak tells individually, damning once pooled. A second pattern, `generate_mule_chain()`, plants a laundering network instead: originator -> parallel mule chains -> consolidator -> exit -- thin paths, ~zero triangles, hop timestamps monotone downstream in a late burst -- with per-role feature tells (pass-through mules, orchestration-volume organizer, emptied exit). A third pattern, `generate_smurfing()`, plants a structuring network: one source -> N smurf intermediaries -> one collector -- fan-out/fan-in hubs and spokes, zero triangles, in-flow-before-out-flow hop pairs inside a late burst -- with per-role tells (small-amount pass-through smurfs, fan-out source, emptied collector).
@@ -1029,6 +1056,7 @@ backwards (numeric-gradient-checked at the layer and end to end).
 
 * PairNorm holds its invariant exactly and it pays on both ends of the depth range: the 2-layer model beats the plain GCN (AUC 0.983 vs 0.944) and the 8-layer stack reaches the ceiling (1.000) on a graph where an untrained plain stack's total pairwise distance collapses from 1830.10 to 0.0017 over the same 8 layers. The invariant is also the limitation, stated in the operation rather than discovered in a failure: the map is scale-invariant, so whatever a layer encodes in embedding magnitude is thrown away, and an input that has already collapsed exactly comes out as zeros with zero gradient - PairNorm prevents oversmoothing layer by layer, it does not reverse it. One seed only, and it is not yet in the seed sweep.
 * DropEdge's gain here is a level shift, not a smaller fall: it beats the plain GCN on the full graph (0.961 vs 0.944) and on a 30%-edge-deleted copy (0.911 vs 0.900), but its own drop is slightly larger (0.050 vs 0.044), so on one damaged sample the augmentation buys a better starting point rather than proven insurance against missing edges. What is exact is the parameterization: keep_prob 1.0 is the plain GCN bit-for-bit and the empty mask is a self-loop-only MLP, so the augmentation interpolates between the repo's GCN and its feature-only baseline with one knob. One seed only, and it is not yet in the seed sweep.
+* NGCF's interaction term joins the pairwise mechanisms this generator does not reward, and its ablation is the cleanest version of that finding in the repo: the term trains (W2 Frobenius norms 2.374 and 2.357 after training, so it is not a dead parameter), yet zeroing it post-hoc leaves the ranking better (AUC 0.954 vs 0.935, same F1 0.667), so the additive path trained alongside it was doing the ranking all along. The reason is the camouflage condition stated pairwise: the product term fires only where both endpoints are active in the same dimension, and the generator makes ring members look like background accounts pairwise as well as individually, so there is no pair signal for it to read that the additive sum does not already carry. One seed only, and it is not yet in the seed sweep.
 
 ## Roadmap
 
@@ -1082,6 +1110,7 @@ backwards (numeric-gradient-checked at the layer and end to end).
 * [x] PairNorm GCN: distance-preserving normalization (Zhao and Akoglu, `pairnorm.py`/`train_pairnorm`) - a stack of the repo's GCN layers with a PairNorm after each (center, then rescale to total squared norm `scale^2 * n`, pinning the total pairwise squared distance at `scale^2 * n^2` at any depth), full backprop through the radial-term rescaling and the self-transpose centering (numeric-gradient-checked end to end); on the seed-7 dense ring it beats the plain GCN (AUC 0.983 vs 0.944, F1 0.889 vs 0.667 on the example split), its 8-layer stack reaches AUC 1.000, and an untrained plain stack's pairwise distance collapses 1830.10 to 0.0017 over 8 layers where the PairNorm stack holds exactly 40000
 * [x] DropEdge GCN: edge-dropout training (Rong et al., `dropedge.py`/`train_dropedge`) - two GCN layers over a fresh kept-edge mask per epoch (keep_prob 0.8, symmetric masks, normalization recomputed on the kept graph), full-graph scoring, full backprop through the masked adjacency (numeric-gradient-checked end to end under a fixed mask); keep_prob 1.0 is exactly the plain GCN bit-for-bit and an empty mask degrades exactly to a self-loop MLP; on the seed-7 dense ring it edges the plain GCN (AUC 0.961 vs 0.944, F1 0.750 vs 0.667 on the example split) and stays ahead on a 30%-edge-deleted scoring graph (AUC 0.911 vs 0.900), though its absolute drop is slightly larger (0.050 vs 0.044)
 * [x] GraphNorm GCN: per-dimension graph normalization (Cai et al., `graphnorm.py`/`train_graphnorm`) - a stack of GCN layers each followed by a GraphNorm (standardize each dimension across the graph, with learnable per-dimension alpha for how much of the graph mean is subtracted, plus learnable gamma and beta), full backprop through the per-dimension normalization (numeric-gradient-checked end to end, including alpha, gamma and beta off their inits); on the seed-7 dense ring it reaches AUC 1.000 / F1 1.000 on the example split against the plain GCN's 0.944 / 0.667, with layer-2 alpha settling at a mean of 0.865 so that layer keeps part of its graph mean
+* [x] NGCF: Neural Graph Collaborative Filtering propagation (Wang et al., `ngcf.py`/`train_ngcf`) - two layers, each message `c_{vu} (W1 @ h_u + W2 @ (h_v * h_u))` under the self-looped symmetric normalisation, so the message depends on the pair and not just the neighbour, full backprop through the interaction term into both endpoints (numeric-gradient-checked end to end, including both W2 matrices); `W2 = 0` degrades exactly to an additive GCN-style layer; on the seed-7 dense ring it lands just under the plain GCN (AUC 0.935 vs 0.954, F1 0.667 both), and zeroing the trained W2 post-hoc leaves the ranking better (AUC 0.954), so the interaction trains (norms 2.374 / 2.357) but does not carry the decision on this generator
 * [x] MoNet / GMMConv: Gaussian-mixture convolution (Monti et al., `gmm.py`/`train_gmm`) - two layers, each weighting every neighbour (and the node itself) by a mixture of four Gaussian kernels over degree pseudo-coordinates `[1/sqrt(deg(v)+1), 1/sqrt(deg(u)+1)]`, each kernel with a learnable centre, a learnable width (trained in log space) and its own message matrix, full backprop through the kernel centres and widths (numeric-gradient-checked end to end, including mu and log_sigma off their inits); on the seed-7 dense ring it matches the repo's best models on the example split (AUC 1.000 / F1 1.000), with two first-layer centres converging on the hub-to-hub region (about (0.24, 0.24))
 
 ## Tests

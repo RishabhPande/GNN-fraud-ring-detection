@@ -85,6 +85,7 @@ from gnn_fraud.leconv import GraphLEConv, LEConvLayer, difference_sums
 from gnn_fraud.lightgcn import LightGCN, averaged_embeddings, embedding_powers
 from gnn_fraud.linkx import LINKX, adjacency_row, adjacency_rows
 from gnn_fraud.mixhop import GraphMixHop, MixHopLayer
+from gnn_fraud.ngcf import GraphNGCF, NGCFLayer
 from gnn_fraud.graphnorm import GraphNorm, GraphNormGCN, graphnorm
 from gnn_fraud.pairnorm import GraphPairNormGCN, pairnorm, total_pairwise_sq_distance
 from gnn_fraud.pna import GraphPNA, PNALayer
@@ -128,6 +129,7 @@ from gnn_fraud.train import (
     train_lightgcn,
     train_linkx,
     train_mixhop,
+    train_ngcf,
     train_pairnorm,
     train_pna,
     train_s2gc,
@@ -199,6 +201,8 @@ __all__ = [
     "GraphConvolution",
     "GraphIsomorphism",
     "GraphMixHop",
+    "GraphNGCF",
+    "NGCFLayer",
     "GraphGenerator",
     "GraphPNA",
     "GraphNorm",
@@ -307,6 +311,7 @@ __all__ = [
     "train_lightgcn",
     "train_linkx",
     "train_mixhop",
+    "train_ngcf",
     "train_mlp",
     "train_pairnorm",
     "train_pna",
