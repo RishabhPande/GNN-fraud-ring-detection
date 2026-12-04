@@ -48,6 +48,7 @@ from gnn_fraud.fagcn import FAGCN, frequency_split
 from gnn_fraud.film import FiLMLayer, GraphFiLM
 from gnn_fraud.gat import GATLayer, GraphAttention
 from gnn_fraud.gated import GatedLayer, GraphGatedGCN, edge_gate, gate_weights
+from gnn_fraud.gen import GENLayer, GraphGEN, softmax_aggregation, softmax_weights
 from gnn_fraud.gdc import GraphDiffusion, diffusion_powers, heat_kernel_coeffs
 from gnn_fraud.gatv2 import GATv2Layer, GraphAttentionV2
 from gnn_fraud.gcn import GCNLayer, GraphConvolution
@@ -111,6 +112,7 @@ from gnn_fraud.train import (
     train_edge_cls,
     train_fagcn,
     train_gated,
+    train_gen,
     train_film,
     train_gcnii,
     train_gat,
@@ -199,6 +201,10 @@ __all__ = [
     "GraphGatedGCN",
     "edge_gate",
     "gate_weights",
+    "GENLayer",
+    "GraphGEN",
+    "softmax_aggregation",
+    "softmax_weights",
     "GraphAttentionV2",
     "GraphDiffusion",
     "GraphFiLM",
@@ -298,6 +304,7 @@ __all__ = [
     "train_edge_head",
     "train_fagcn",
     "train_gated",
+    "train_gen",
     "train_film",
     "train_gat",
     "train_gatv2",

@@ -28,6 +28,7 @@ from gnn_fraud.gcn import GraphConvolution
 from gnn_fraud.fagcn import FAGCN
 from gnn_fraud.gconv import GraphConvNet
 from gnn_fraud.gated import GraphGatedGCN
+from gnn_fraud.gen import GraphGEN
 from gnn_fraud.gmm import GraphGMM
 from gnn_fraud.gcnii import GraphGCNII
 from gnn_fraud.gin import GraphIsomorphism
@@ -2784,6 +2785,73 @@ def train_gated(
         pos_weight = 3.0
     model = GraphGatedGCN(graph.feature_dim, hidden_dim=hidden_dim,
                           lr=lr, seed=seed)
+    labels = {v: graph.labels[v] for v in train_ids}
+    rng = random.Random(seed)
+    train_ids = list(train_ids)
+    history: dict[str, list[float]] = {"train_loss": [], "val_loss": []}
+    best_val = float("inf")
+    best_state = None
+    bad_epochs = 0
+    for _ in range(epochs):
+        rng.shuffle(train_ids)
+        batch_losses = []
+        for i in range(0, len(train_ids), batch_size):
+            batch = train_ids[i:i + batch_size]
+            batch_losses.append(
+                model.train_batch(graph, batch, labels,
+                                  pos_weight=pos_weight))
+        history["train_loss"].append(sum(batch_losses) / len(batch_losses))
+        val_loss = _val_loss(model, graph, val_ids)
+        history["val_loss"].append(val_loss)
+        if val_loss < best_val - 1e-6:
+            best_val = val_loss
+            best_state = model.state_dict()
+            bad_epochs = 0
+        else:
+            bad_epochs += 1
+            if bad_epochs >= patience:
+                break
+    if best_state is not None:
+        model.load_state_dict(best_state)
+    return model, history
+
+
+def train_gen(
+    graph,
+    train_ids: list[int] | None = None,
+    val_ids: list[int] | None = None,
+    hidden_dim: int = 16,
+    beta_init: float = 1.0,
+    lr: float = 0.1,
+    batch_size: int = 64,
+    epochs: int = 60,
+    patience: int = 12,
+    seed: int = 0,
+    pos_weight: float | None = None,
+) -> tuple[GraphGEN, dict]:
+    """Train a 2-layer GENConv model with early stopping on
+    validation loss and best-checkpoint restore. Same protocol
+    as :func:`train_gconv`: the softmax aggregation needs true
+    neighborhoods, so each step embeds the whole graph and
+    scores the batch's targets (see :mod:`gnn_fraud.gen`).
+
+    Args:
+        beta_init: initial softmax-aggregation temperature for
+            both layers. 1.0 starts between the mean (0) and the
+            max (large positive); the optimizer moves it.
+        lr: defaults to 0.1, like :func:`train_gconv` - the
+            aggregation is a weighted mean, so its scale is
+            mean-like and the GCN family's 0.5 is not needed.
+        pos_weight: upweighting of fraud examples in the training
+            loss. Defaults to 3.0, the same value
+            :func:`train_sage` uses.
+    """
+    if train_ids is None or val_ids is None:
+        train_ids, val_ids = train_val_split(graph.labels, seed=seed)
+    if pos_weight is None:
+        pos_weight = 3.0
+    model = GraphGEN(graph.feature_dim, hidden_dim=hidden_dim,
+                     beta_init=beta_init, lr=lr, seed=seed)
     labels = {v: graph.labels[v] for v in train_ids}
     rng = random.Random(seed)
     train_ids = list(train_ids)
