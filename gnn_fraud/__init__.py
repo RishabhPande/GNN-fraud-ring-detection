@@ -39,6 +39,7 @@ from gnn_fraud.edge_cls import (
     score_edges,
     train_edge_head,
 )
+from gnn_fraud.elastic import ElasticGNN, elastic_step, soft_threshold
 from gnn_fraud.evaluate import (
     best_threshold_f1,
     evaluate_all,
@@ -112,6 +113,7 @@ from gnn_fraud.train import (
     train_dagnn,
     train_dropedge,
     train_edge_cls,
+    train_elastic,
     train_fagcn,
     train_gated,
     train_gen,
@@ -180,6 +182,9 @@ __all__ = [
     "DAGNN",
     "DropEdgeGCN",
     "DropEdgeLayer",
+    "ElasticGNN",
+    "elastic_step",
+    "soft_threshold",
     "all_edges",
     "masked_norm_weights",
     "sample_keep_mask",
@@ -307,6 +312,7 @@ __all__ = [
     "train_dagnn",
     "train_dropedge",
     "train_edge_cls",
+    "train_elastic",
     "train_edge_head",
     "train_fagcn",
     "train_gated",
