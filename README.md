@@ -4,7 +4,7 @@
 [![DOI](https://zenodo.org/badge/23749421.svg)](https://doi.org/10.5281/zenodo.23749421)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen)
-![Tests](https://img.shields.io/badge/tests-551%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-561%20passing-brightgreen)
 [![Tests](https://github.com/RishabhPande/GNN-fraud-ring-detection/actions/workflows/tests.yml/badge.svg)](https://github.com/RishabhPande/GNN-fraud-ring-detection/actions/workflows/tests.yml)
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/RishabhPande/GNN-fraud-ring-detection)
 
@@ -28,7 +28,7 @@ This repo generates that pattern synthetically and learns it with graph neural n
 | SGC, AUC, seed 9 | 0.411 |
 | GATv2, AUC, seed 8 | 0.467 |
 
-Test suite: 551 tests. Full per-seed table in Results below.
+Test suite: 561 tests. Full per-seed table in Results below.
 
 ## Try it in 30 seconds
 
@@ -1075,6 +1075,38 @@ is tau itself: one global threshold on the hidden scale, not
 learned per node. One seed only, and the Elastic GNN is not
 yet in the seed sweep, like the other recent headlines.
 
+Same protocol with a TWIRLS-style energy propagation
+(`examples/twirls_example.py`): an MLP encoder, then gradient
+descent on an explicit energy, fidelity to the encoded state
+plus a Dirichlet penalty on disagreement across edges, each
+step `H - step * ((H - H0) + lam * (I - S) H)` with step 0.5
+and lam 1.0 under the no-self-loop normalisation, on the
+longer, hotter schedule this family needs (150 epochs,
+patience 40, lr 1.0, steps 6):
+
+```
+TWIRLS (energy descent, steps=6)    0.50     0.667   0.667   0.667   0.917
+GCN (2-layer, normalized)           0.25     0.500   1.000   0.667   0.954
+MLP (features only)                 0.18     1.000   0.667   0.800   0.769
+```
+
+TWIRLS beats the feature-only baseline clearly (AUC 0.917 vs
+0.769) and trails the plain GCN (0.954), and the step sweep
+inside the example is the mechanism check: no propagation is
+the encoder alone (0.713), one step already reaches 0.935,
+three steps peak at 0.944, and six steps settle back to
+0.917, so the ranking is made in the first steps and the
+descent's later work is convergence toward a fixed point the
+head does not rank any better. That fixed point is exact on
+the small graphs the tests pin: on a two-node graph the
+descent converges to [5/3, 7/3] from [1, 3], the mean [2, 2]
+being only its first step, because the fidelity term pulls
+each node back toward its own state once the disagreement
+is gone. The schedule is the sharpest warning: at the GCN
+family's lr 0.5 and 100 epochs the same model underfits to
+AUC 0.852. One seed only, and TWIRLS is not yet in the seed
+sweep, like the other recent headlines.
+
 ## What's inside
 
 * **Generate** (`generator.py`): N account nodes, six normalized features. Benign accounts wire sparsely at random; a planted ring forms a dense subgraph with near-camouflaged features. Weak tells individually, damning once pooled. A second pattern, `generate_mule_chain()`, plants a laundering network instead: originator -> parallel mule chains -> consolidator -> exit -- thin paths, ~zero triangles, hop timestamps monotone downstream in a late burst -- with per-role feature tells (pass-through mules, orchestration-volume organizer, emptied exit). A third pattern, `generate_smurfing()`, plants a structuring network: one source -> N smurf intermediaries -> one collector -- fan-out/fan-in hubs and spokes, zero triangles, in-flow-before-out-flow hop pairs inside a late burst -- with per-role tells (small-amount pass-through smurfs, fan-out source, emptied collector).
@@ -1235,6 +1267,7 @@ backwards (numeric-gradient-checked at the layer and end to end).
 * [x] GatedGCN: edge-gated convolution (Bresson and Laurent, `gated.py`/`train_gated`) - two layers, each scaling every neighbour message by a scalar sigmoid gate over the concatenated endpoint states, separate self and neighbour matrices over the raw sum, a residual where the shapes allow it, full backprop through the gates into both endpoints (numeric-gradient-checked at the layer and end to end, including w_gate and b_gate off their inits); on the seed-7 dense ring it ties GraphConv (AUC 1.000, F1 1.000 both), with trained first-layer gates that barely separate (ring-to-ring mean 0.619 vs 0.606 for all other edges), so the gate's contribution here is its all-open/all-closed parameterization, not selective listening
 * [x] GENConv: generalized graph convolution with learnable softmax aggregation (Li et al., DeeperGCN, `gen.py`/`train_gen`) - two layers, each taking a per-dimension softmax-weighted average of the neighbour states with one learnable temperature beta per layer (beta = 0 exactly the mean, large beta approaching the per-dimension max, negative beta the min), separate self and aggregation matrices, full backprop through the softmax into both endpoints and into beta (numeric-gradient-checked at the layer, including the input gradient, and end to end, including both betas off their init); on the seed-7 dense ring it edges SAGE mean on AUC (0.981 vs 0.978, F1 0.800 vs 0.857), with both betas barely moving off the 1.0 init (1.018, 1.012) and the trained first layer's top-neighbour weight on ring members at 0.126 against a uniform 0.095, so a fixed sharpened mean at the init, not learned travel toward the max, is what edges the plain mean
 * [x] Elastic GNN: elastic-net propagation (Liu et al., `elastic.py`/`train_elastic`) - an MLP encoder, then propagation steps that combine L2 smoothing (the low-pass mix `S_hat H`) with an L1 proximal soft-threshold on the disagreement channel `H - S_hat H` (tau 0.05, teleport alpha 0.1 back to the encoded state), so disagreements below tau are smoothed away and larger ones survive reduced by exactly tau; the propagation is parameter-free, full backprop runs through the threshold mask and the teleport accumulation (numeric-gradient-checked end to end over every encoder and head parameter); extremes pinned in tests (tau 0 is pure teleport, large tau is plain low-pass plus teleport, alpha 1 returns the encoded state); on the seed-7 dense ring it beats the feature-only MLP (AUC 0.861 vs 0.769) but trails the plain GCN (0.954), because this ring's signal is agreement rather than disagreement, while its preserved-disagreement readout still separates ring from background (step 1: 0.479 vs 0.262)
+* [x] TWIRLS: energy-minimisation propagation (Yang et al., `twirls.py`/`train_twirls`) - an MLP encoder, then gradient-descent steps on a fidelity-plus-Dirichlet energy (`H - step * ((H - H0) + lam * (I - S) H)`, step 0.5, lam 1.0, no-self-loop normalisation), the propagation parameter-free with full backprop through the symmetric step operator and each step's fidelity injection (numeric-gradient-checked end to end over every encoder and head parameter); isolated nodes keep their encoded state exactly (no Dirichlet term) and lam = 0 is the identity, both pinned in tests; on the seed-7 dense ring it beats the feature-only MLP (AUC 0.917 vs 0.769) but trails the plain GCN (0.954) on the longer, hotter schedule it needs (150 epochs, patience 40, lr 1.0), underfitting to 0.852 at the GCN family's schedule, with the step sweep peaking at 3 steps (0.944) before settling back at 6 (0.917)
 
 ## Tests
 
@@ -1251,7 +1284,7 @@ The GraphNorm map hand-computed on a two-node graph, its init standardization (e
 The MoNet pseudo-coordinates and Gaussian weights hand-computed (the isolated node's exact [1, 1] self-pair, a centre hit at weight exactly 1, one sigma away at exp(-0.5)), its far-centre silence (weight under 1e-12), its wide-kernel mean limit (a huge width makes the kernel aggregation the plain mean over self plus neighbours), its bad-parameter rejection, its checkpoint round trip, its full numeric gradient check over every self and kernel matrix in both layers plus every kernel centre and log-width (set off their inits) and the head, and the headline claims: MoNet trains to AUC 0.90+ on the seed-7 dense ring and its kernel centres move off their grid init.
 The ACM-GCN channel mix hand-computed (the low-pass and identity extremes, the uniform start at exactly 1/3 per channel, an isolated node's low-pass state equal to its own state), its per-node channel weights summing to exactly 1 at every step, its bad-parameter rejection, its checkpoint round trip, its full numeric gradient check over every encoder, per-step mixing-matrix, and head parameter with the mixing matrices set off their zero init, and the headline claims: ACM-GCN trains to AUC 0.85+ on the seed-7 dense ring on its longer 150-epoch schedule and its channel weights move off the uniform start.
 
-The Elastic GNN soft-threshold hand-computed (shrink toward zero by tau, exact death inside [-tau, tau]), its step extremes (tau 0 exactly the pure teleport mix, a tau above every disagreement exactly the plain low-pass plus teleport, alpha 1 exactly the encoded state, a partial shrink reducing a surviving disagreement by exactly tau), an isolated node's zero disagreement, its bad-parameter rejection, its checkpoint round trip, its preserved-disagreement readout bounded in [0, 1] with out-of-range rejection, its full numeric gradient check over every encoder and head parameter through the threshold mask and the per-step teleport accumulation, and the headline claim: the Elastic GNN trains to AUC 0.85+ on the seed-7 dense ring.
+The Elastic GNN soft-threshold hand-computed (shrink toward zero by tau, exact death inside [-tau, tau]), its step extremes (tau 0 exactly the pure teleport mix, a tau above every disagreement exactly the plain low-pass plus teleport, alpha 1 exactly the encoded state, a partial shrink reducing a surviving disagreement by exactly tau), an isolated node's zero disagreement, its bad-parameter rejection, its checkpoint round trip, its preserved-disagreement readout bounded in [0, 1] with out-of-range rejection, its full numeric gradient check over every encoder and head parameter through the threshold mask and the per-step teleport accumulation, and the headline claim: the Elastic GNN trains to AUC 0.85+ on the seed-7 dense ring. The TWIRLS energy step hand-computed on a two-node graph (one step lands exactly on the mean [2, 2]), its convergence to the exact fixed point [5/3, 7/3] over 60 steps, an isolated node's exact preservation of its own state, its steps = 0 copy and encoder-only identities, its lam = 0 fidelity-only identity, its bad-parameter rejection, its checkpoint round trip, its full numeric gradient check over every encoder and head parameter through the energy-step operator and the per-step fidelity injections, and the headline claim: TWIRLS trains to AUC 0.90+ on the seed-7 dense ring on its 150-epoch schedule.
 
 ## Contributing
 

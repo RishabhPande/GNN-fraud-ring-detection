@@ -101,6 +101,7 @@ from gnn_fraud.sign import SIGN, sign_features
 from gnn_fraud.tag import GraphTAG, TAGLayer
 from gnn_fraud.tconv import GraphTransformerConv, TransformerConvLayer, attention_weights
 from gnn_fraud.temporal import TemporalGraphSAGE, TemporalSAGELayer, recency_weights
+from gnn_fraud.twirls import TWIRLS, energy_propagation, twirls_step
 from gnn_fraud.vnode import VNodeLayer, VirtualNodeSAGE, global_mean, neighbor_means
 from gnn_fraud.train import (
     train_acm,
@@ -147,6 +148,7 @@ from gnn_fraud.train import (
     train_tag,
     train_tconv,
     train_temporal,
+    train_twirls,
     train_vnode,
     train_val_split,
 )
@@ -260,6 +262,9 @@ __all__ = [
     "SimpleGraphConvolution",
     "TAGLayer",
     "TemporalGraphSAGE",
+    "TWIRLS",
+    "energy_propagation",
+    "twirls_step",
     "VNodeLayer",
     "VirtualNodeSAGE",
     "global_mean",
@@ -348,6 +353,7 @@ __all__ = [
     "train_tag",
     "train_tconv",
     "train_temporal",
+    "train_twirls",
     "train_vnode",
     "train_val_split",
 ]
