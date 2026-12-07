@@ -48,6 +48,13 @@ from gnn_fraud.evaluate import (
 )
 from gnn_fraud.fagcn import FAGCN, frequency_split
 from gnn_fraud.film import FiLMLayer, GraphFiLM
+from gnn_fraud.gae import (
+    GraphAutoEncoder,
+    link_score,
+    link_split,
+    positive_edges,
+    sample_negative_edges,
+)
 from gnn_fraud.gat import GATLayer, GraphAttention
 from gnn_fraud.gated import GatedLayer, GraphGatedGCN, edge_gate, gate_weights
 from gnn_fraud.gen import GENLayer, GraphGEN, softmax_aggregation, softmax_weights
@@ -116,6 +123,7 @@ from gnn_fraud.train import (
     train_edge_cls,
     train_elastic,
     train_fagcn,
+    train_gae,
     train_gated,
     train_gen,
     train_film,
@@ -192,6 +200,11 @@ __all__ = [
     "sample_keep_mask",
     "FiLMLayer",
     "GATLayer",
+    "GraphAutoEncoder",
+    "link_score",
+    "link_split",
+    "positive_edges",
+    "sample_negative_edges",
     "GATv2Layer",
     "GCNLayer",
     "GCNIIConv",
@@ -320,6 +333,7 @@ __all__ = [
     "train_elastic",
     "train_edge_head",
     "train_fagcn",
+    "train_gae",
     "train_gated",
     "train_gen",
     "train_film",

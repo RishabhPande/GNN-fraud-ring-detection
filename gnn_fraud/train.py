@@ -54,6 +54,7 @@ from gnn_fraud.tag import GraphTAG
 from gnn_fraud.tconv import GraphTransformerConv
 from gnn_fraud.temporal import TemporalGraphSAGE
 from gnn_fraud.twirls import TWIRLS
+from gnn_fraud.gae import GraphAutoEncoder
 from gnn_fraud.vnode import VirtualNodeSAGE
 
 
@@ -3090,6 +3091,97 @@ def train_twirls(
                                   pos_weight=pos_weight))
         history["train_loss"].append(sum(batch_losses) / len(batch_losses))
         val_loss = _val_loss(model, graph, val_ids)
+        history["val_loss"].append(val_loss)
+        if val_loss < best_val - 1e-6:
+            best_val = val_loss
+            best_state = model.state_dict()
+            bad_epochs = 0
+        else:
+            bad_epochs += 1
+            if bad_epochs >= patience:
+                break
+    if best_state is not None:
+        model.load_state_dict(best_state)
+    return model, history
+
+
+def train_gae(
+    train_graph,
+    train_pos: list,
+    val_pos: list,
+    hidden_dim: int = 16,
+    emb_dim: int = 16,
+    lr: float = 0.5,
+    batch_size: int = 64,
+    epochs: int = 100,
+    patience: int = 25,
+    seed: int = 0,
+    neg_ratio: int = 1,
+    held_out: list | None = None,
+) -> tuple[GraphAutoEncoder, dict]:
+    """Train a Graph Autoencoder for link prediction with early
+    stopping on validation link loss and best-checkpoint restore.
+
+    The caller splits first with :func:`gnn_fraud.gae.link_split`:
+    ``train_graph`` must NOT contain the validation edges, or the
+    encoder sees the links it is asked to predict. Negatives are
+    re-sampled every epoch (seeded, so the run is deterministic),
+    ``neg_ratio`` per positive, and never include ``held_out``
+    pairs or any edge of the full graph the caller passes there -
+    pass the validation positives (and any other true links the
+    training graph omits) as ``held_out`` so they are never trained
+    against as negatives. Validation loss is on the fixed
+    validation positives against a fixed negative set.
+
+    The default schedule is the GCN family's (100 epochs, patience
+    25, lr 0.5): the normalized propagation shrinks gradients.
+    Each epoch mini-batches the pairs (batch_size at a time); every
+    mini-batch still runs the full-graph forward, since a pair's
+    embeddings depend on both endpoints' neighborhoods.
+    """
+    import math as _math
+
+    from gnn_fraud.gae import sample_negative_edges
+
+    if neg_ratio < 1:
+        raise ValueError("neg_ratio must be at least 1")
+    exclude = set(held_out) if held_out else set()
+    exclude |= set(val_pos)
+    model = GraphAutoEncoder(train_graph.feature_dim,
+                             hidden_dim=hidden_dim, emb_dim=emb_dim,
+                             lr=lr, seed=seed)
+    val_neg = sample_negative_edges(train_graph, len(val_pos),
+                                    seed=seed + 7919, exclude=exclude)
+    val_pairs = list(val_pos) + val_neg
+    val_labels = [1] * len(val_pos) + [0] * len(val_neg)
+
+    history: dict[str, list[float]] = {"train_loss": [], "val_loss": []}
+    best_val = float("inf")
+    best_state = None
+    bad_epochs = 0
+    for epoch in range(epochs):
+        neg = sample_negative_edges(
+            train_graph, neg_ratio * len(train_pos),
+            seed=seed * 100003 + epoch, exclude=exclude)
+        pairs = list(train_pos) + neg
+        labels = [1] * len(train_pos) + [0] * len(neg)
+        order = list(range(len(pairs)))
+        random.Random(seed + epoch).shuffle(order)
+        pairs = [pairs[i] for i in order]
+        labels = [labels[i] for i in order]
+        batch_losses = []
+        for i in range(0, len(pairs), batch_size):
+            batch_losses.append(model.train_batch(
+                train_graph, pairs[i:i + batch_size],
+                labels[i:i + batch_size]))
+        history["train_loss"].append(
+            sum(batch_losses) / len(batch_losses))
+        probs = model.predict_links(train_graph, val_pairs)
+        val_loss = 0.0
+        for p, y in zip(probs, val_labels):
+            p = min(max(p, 1e-7), 1.0 - 1e-7)
+            val_loss += -(_math.log(p) if y else _math.log(1.0 - p))
+        val_loss /= len(val_pairs)
         history["val_loss"].append(val_loss)
         if val_loss < best_val - 1e-6:
             best_val = val_loss
