@@ -7,6 +7,7 @@ transactions, or real PII.
 """
 
 from gnn_fraud.acm import ACMGCN, channel_mix, mix_channels
+from gnn_fraud.adgn import AntiSymmetricGNN, adgn_step, antisymmetric_part
 from gnn_fraud.agnn import AGNN, attention_weights_for, propagate_attention
 from gnn_fraud.appnp import APPNP, propagate_predictions
 from gnn_fraud.arma import ARMALayer, GraphARMA, normalized_propagate
@@ -112,6 +113,7 @@ from gnn_fraud.twirls import TWIRLS, energy_propagation, twirls_step
 from gnn_fraud.vnode import VNodeLayer, VirtualNodeSAGE, global_mean, neighbor_means
 from gnn_fraud.train import (
     train_acm,
+    train_adgn,
     train_agnn,
     train_appnp,
     train_arma,
@@ -164,6 +166,9 @@ from gnn_fraud.train import (
 __all__ = [
     "ACCOUNT",
     "ACMGCN",
+    "AntiSymmetricGNN",
+    "adgn_step",
+    "antisymmetric_part",
     "channel_mix",
     "mix_channels",
     "AGNN",
@@ -321,6 +326,7 @@ __all__ = [
     "score_edges",
     "score_new_nodes",
     "train_acm",
+    "train_adgn",
     "train_agnn",
     "train_appnp",
     "train_arma",
