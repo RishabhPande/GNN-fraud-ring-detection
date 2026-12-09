@@ -1,0 +1,281 @@
+"""Personalized PageRank diffusion with a learned teleport
+(Klicpera et al., 2019, diffusion view), from scratch.
+
+GDC fixes its filter shape to the heat kernel and learns one
+number, the diffusion time. This module asks the same one-number
+question with the other classical diffusion: personalized
+PageRank. With ``S = D^{-1/2} A D^{-1/2}`` (no self-loops)::
+
+    H^(0)_v = relu(W1 @ x_v + b1)          (MLP encoder, no graph)
+    Z_v     = sum_k theta_k(alpha) (S^k H^(0))_v
+    logit   = w_out . Z_v + b_out
+
+    theta_k = alpha (1 - alpha)^k   for k < K
+    theta_K = (1 - alpha)^K         (the truncated tail mass)
+
+so the weights sum to exactly 1 at any K: the last term carries
+all the mass that would have walked past the horizon, instead of
+dropping it the way a plain truncation does. A random walker
+restarts at its home node with probability alpha at each step,
+so 1 / alpha is roughly how far it travels before restarting.
+
+That restart probability is the only learned filter parameter,
+trained in logit space (``alpha = sigmoid(a)``, init alpha 0.15)
+so it stays inside (0, 1) at any step size. Its gradient is
+closed form through each coefficient (see train_batch).
+
+This is not APPNP: APPNP propagates *predictions* with a fixed
+teleport, this propagates *hidden states* with a learned one,
+the same split as GDC versus SGC. ``alpha = 1`` degrades exactly
+to an MLP on raw features (all mass at k = 0), and ``K = 0``
+does the same. All linear algebra is hand-rolled lists of
+floats, no numpy, no torch.
+"""
+
+from __future__ import annotations
+
+import copy
+import math
+import random
+
+
+def _sigmoid(z: float) -> float:
+    if z >= 0:
+        return 1.0 / (1.0 + math.exp(-z))
+    e = math.exp(z)
+    return e / (1.0 + e)
+
+
+def _bce(p: float, y: int) -> float:
+    p = min(max(p, 1e-7), 1.0 - 1e-7)
+    return -(y * math.log(p) + (1 - y) * math.log(1.0 - p))
+
+
+def _norm_weights_no_self(graph) -> list[list[tuple[int, float]]]:
+    d = [graph.degree(v) for v in range(graph.n)]
+    weights: list[list[tuple[int, float]]] = []
+    for v in range(graph.n):
+        row = []
+        for u in sorted(set(graph.neighbors(v))):
+            row.append((u, 1.0 / math.sqrt(d[v] * d[u])))
+        weights.append(row)
+    return weights
+
+
+def _apply_S(weights, H, n: int) -> list[list[float]]:
+    width = len(H[0])
+    out = []
+    for v in range(n):
+        acc = [0.0] * width
+        for u, c in weights[v]:
+            hu = H[u]
+            for j in range(width):
+                acc[j] += c * hu[j]
+        out.append(acc)
+    return out
+
+
+def ppr_coeffs(alpha: float, K: int) -> list[float]:
+    """Truncated personalized PageRank weights for k = 0..K,
+    with the tail mass (1 - alpha)^K on the last term, so the
+    weights sum to exactly 1. K = 0 returns [1.0]."""
+    if not 0.0 < alpha < 1.0:
+        raise ValueError("alpha must be in (0, 1)")
+    if K < 0:
+        raise ValueError("K must be non-negative")
+    if K == 0:
+        return [1.0]
+    coeffs = [alpha * (1.0 - alpha) ** k for k in range(K)]
+    coeffs.append((1.0 - alpha) ** K)
+    return coeffs
+
+
+def ppr_coeffs_grad_alpha(alpha: float, K: int) -> list[float]:
+    """d theta_k / d alpha for the truncated weights above."""
+    if not 0.0 < alpha < 1.0:
+        raise ValueError("alpha must be in (0, 1)")
+    if K < 0:
+        raise ValueError("K must be non-negative")
+    if K == 0:
+        return [0.0]
+    grads = []
+    for k in range(K):
+        if k == 0:
+            grads.append(1.0)
+        else:
+            grads.append((1.0 - alpha) ** (k - 1) * ((1.0 - alpha) - alpha * k))
+    grads.append(-K * (1.0 - alpha) ** (K - 1) if K >= 1 else 0.0)
+    return grads
+
+
+def diffusion_powers_ppr(graph, h0: list[list[float]], K: int):
+    """The K + 1 propagation powers [h0, S h0, ..., S^K h0]."""
+    if K < 0:
+        raise ValueError("K must be non-negative")
+    if len(h0) != graph.n:
+        raise ValueError("h0 must have one row per node")
+    if any(len(row) != len(h0[0]) for row in h0):
+        raise ValueError("all hidden rows must share one width")
+    weights = _norm_weights_no_self(graph)
+    powers = [[list(row) for row in h0]]
+    for _ in range(K):
+        powers.append(_apply_S(weights, powers[-1], graph.n))
+    return powers
+
+
+def _apply_poly(weights, H, n: int, coeffs: list[float]):
+    width = len(H[0])
+    out = [[coeffs[0] * x for x in row] for row in H]
+    cur = [list(row) for row in H]
+    for j in range(1, len(coeffs)):
+        cur = _apply_S(weights, cur, n)
+        cj = coeffs[j]
+        for v in range(n):
+            for t in range(width):
+                out[v][t] += cj * cur[v][t]
+    return out
+
+
+class PPRDiffusion:
+    """PPR diffusion: an MLP encoder, a personalized PageRank
+    diffusion of order K over the hidden states whose only
+    learned filter parameter is the teleport alpha, and a
+    linear head. predict matches the other models' interface.
+    """
+
+    def __init__(self, in_dim: int, hidden_dim: int = 16, K: int = 10,
+                 lr: float = 0.5, seed: int = 0, alpha_init: float = 0.15):
+        if K < 0:
+            raise ValueError("K must be non-negative")
+        if hidden_dim <= 0:
+            raise ValueError("hidden_dim must be positive")
+        if not 0.0 < alpha_init < 1.0:
+            raise ValueError("alpha_init must be in (0, 1)")
+        rng = random.Random(seed)
+        scale = math.sqrt(2.0 / (in_dim + hidden_dim))
+        self.in_dim = in_dim
+        self.hidden_dim = hidden_dim
+        self.K = K
+        self.lr = lr
+        self.W1 = [[rng.uniform(-scale, scale) for _ in range(in_dim)]
+                   for _ in range(hidden_dim)]
+        self.b1 = [0.0] * hidden_dim
+        self.logit_alpha = math.log(alpha_init / (1.0 - alpha_init))
+        out_scale = math.sqrt(2.0 / (hidden_dim + 1))
+        self.w_out = [rng.uniform(-out_scale, out_scale)
+                      for _ in range(hidden_dim)]
+        self.b_out = 0.0
+        self.zero_grad()
+
+    def zero_grad(self) -> None:
+        self.gW1 = [[0.0] * self.in_dim for _ in range(self.hidden_dim)]
+        self.gb1 = [0.0] * self.hidden_dim
+        self.glogit_alpha = 0.0
+        self.gw_out = [0.0] * self.hidden_dim
+        self.gb_out = 0.0
+
+    def teleport_alpha(self) -> float:
+        """The current teleport probability alpha."""
+        return _sigmoid(self.logit_alpha)
+
+    def forward(self, graph, targets: list[int]):
+        weights = _norm_weights_no_self(graph)
+        pre1, h0 = [], []
+        for v in range(graph.n):
+            x = graph.features[v]
+            pre = [sum(w * xi for w, xi in zip(row, x)) + b
+                   for row, b in zip(self.W1, self.b1)]
+            pre1.append(pre)
+            h0.append([p if p > 0.0 else 0.0 for p in pre])
+        powers = diffusion_powers_ppr(graph, h0, self.K)
+        coeffs = ppr_coeffs(self.teleport_alpha(), self.K)
+        z = []
+        for v in range(graph.n):
+            acc = [0.0] * self.hidden_dim
+            for k in range(self.K + 1):
+                ck, term = coeffs[k], powers[k][v]
+                for j in range(self.hidden_dim):
+                    acc[j] += ck * term[j]
+            z.append(acc)
+        probs: dict[int, float] = {}
+        for v in targets:
+            logit = sum(w * zj for w, zj in zip(self.w_out, z[v])) + self.b_out
+            probs[v] = _sigmoid(logit)
+        cache = {"weights": weights, "pre1": pre1, "h0": h0,
+                 "powers": powers, "coeffs": coeffs, "z": z,
+                 "targets": list(targets)}
+        return probs, cache
+
+    def predict(self, graph, targets: list[int]) -> dict[int, float]:
+        probs, _ = self.forward(graph, targets)
+        return probs
+
+    def train_batch(self, graph, targets: list[int], labels: dict[int, int],
+                    pos_weight: float = 1.0) -> float:
+        """One SGD step. Returns mean weighted BCE. lr=0.0
+        accumulates gradients without moving weights, which the
+        numeric gradient check relies on."""
+        self.zero_grad()
+        probs, cache = self.forward(graph, targets)
+        weights, pre1 = cache["weights"], cache["pre1"]
+        powers, coeffs, z = cache["powers"], cache["coeffs"], cache["z"]
+        alpha = self.teleport_alpha()
+        B = len(targets)
+        wts = {v: (pos_weight if labels[v] == 1 else 1.0) for v in targets}
+        loss = sum(wts[v] * _bce(probs[v], labels[v]) for v in targets) / B
+        d_z = [[0.0] * self.hidden_dim for _ in range(graph.n)]
+        for v in targets:
+            dl = wts[v] * (probs[v] - labels[v]) / B
+            if dl == 0.0:
+                continue
+            for j in range(self.hidden_dim):
+                d_z[v][j] = dl * self.w_out[j]
+                self.gw_out[j] += dl * z[v][j]
+            self.gb_out += dl
+        grads_alpha = ppr_coeffs_grad_alpha(alpha, self.K)
+        dalpha_dlogit = alpha * (1.0 - alpha)
+        self.glogit_alpha = 0.0
+        for k in range(self.K + 1):
+            gsum = 0.0
+            for v in range(graph.n):
+                dzv = d_z[v]
+                if not any(dzv):
+                    continue
+                tv = powers[k][v]
+                for j in range(self.hidden_dim):
+                    gsum += dzv[j] * tv[j]
+            self.glogit_alpha += gsum * grads_alpha[k] * dalpha_dlogit
+        d_h0 = _apply_poly(weights, d_z, graph.n, coeffs)
+        for v in range(graph.n):
+            dh = d_h0[v]
+            if not any(dh):
+                continue
+            x = graph.features[v]
+            for j in range(self.hidden_dim):
+                d_pre = dh[j] * (1.0 if pre1[v][j] > 0.0 else 0.0)
+                if d_pre == 0.0:
+                    continue
+                for kk in range(self.in_dim):
+                    self.gW1[j][kk] += d_pre * x[kk]
+                self.gb1[j] += d_pre
+        for j in range(self.hidden_dim):
+            for kk in range(self.in_dim):
+                self.W1[j][kk] -= self.lr * self.gW1[j][kk]
+            self.b1[j] -= self.lr * self.gb1[j]
+            self.w_out[j] -= self.lr * self.gw_out[j]
+        self.logit_alpha -= self.lr * self.glogit_alpha
+        self.b_out -= self.lr * self.gb_out
+        return loss
+
+    def state_dict(self):
+        return {"W1": copy.deepcopy(self.W1), "b1": copy.deepcopy(self.b1),
+                "logit_alpha": self.logit_alpha,
+                "w_out": copy.deepcopy(self.w_out), "b_out": self.b_out}
+
+    def load_state_dict(self, state) -> None:
+        self.W1 = copy.deepcopy(state["W1"])
+        self.b1 = copy.deepcopy(state["b1"])
+        self.logit_alpha = state["logit_alpha"]
+        self.w_out = copy.deepcopy(state["w_out"])
+        self.b_out = state["b_out"]
+        self.zero_grad()
