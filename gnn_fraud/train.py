@@ -3324,3 +3324,64 @@ def train_ppr(
     if best_state is not None:
         model.load_state_dict(best_state)
     return model, history
+
+
+def train_rgcn(
+    graph,
+    train_ids: list[int] | None = None,
+    val_ids: list[int] | None = None,
+    hidden_dim: int = 16,
+    num_bases: int = 2,
+    lr: float = 0.1,
+    batch_size: int = 64,
+    epochs: int = 60,
+    patience: int = 12,
+    seed: int = 0,
+    pos_weight: float | None = None,
+):
+    """Train a 2-layer R-GCN (basis decomposition) on a heterogeneous
+    graph. Only accounts are split and scored; the layer is a
+    full-graph operator, so each step embeds every node and scores
+    the batch's targets, like :func:`train_sgc`. Early stopping on
+    validation loss with best-checkpoint restore."""
+    from gnn_fraud.rgcn import RelationalGCN
+
+    accounts = graph.account_ids()
+    if train_ids is None or val_ids is None:
+        tr, va = train_val_split([graph.labels[v] for v in accounts],
+                                 seed=seed)
+        train_ids = [accounts[i] for i in tr]
+        val_ids = [accounts[i] for i in va]
+    if pos_weight is None:
+        pos_weight = 3.0
+    model = RelationalGCN(graph.type_dims, hidden_dim=hidden_dim,
+                          num_bases=num_bases, lr=lr, seed=seed)
+    labels = {v: graph.labels[v] for v in train_ids}
+    rng = random.Random(seed)
+    train_ids = list(train_ids)
+    history: dict[str, list[float]] = {"train_loss": [], "val_loss": []}
+    best_val = float("inf")
+    best_state = None
+    bad_epochs = 0
+    for _ in range(epochs):
+        rng.shuffle(train_ids)
+        batch_losses = []
+        for i in range(0, len(train_ids), batch_size):
+            batch = train_ids[i:i + batch_size]
+            batch_losses.append(
+                model.train_batch(graph, batch, labels,
+                                  pos_weight=pos_weight))
+        history["train_loss"].append(sum(batch_losses) / len(batch_losses))
+        val_loss = _val_loss(model, graph, val_ids)
+        history["val_loss"].append(val_loss)
+        if val_loss < best_val - 1e-6:
+            best_val = val_loss
+            best_state = model.state_dict()
+            bad_epochs = 0
+        else:
+            bad_epochs += 1
+            if bad_epochs >= patience:
+                break
+    if best_state is not None:
+        model.load_state_dict(best_state)
+    return model, history

@@ -102,6 +102,7 @@ from gnn_fraud.graphnorm import GraphNorm, GraphNormGCN, graphnorm
 from gnn_fraud.pairnorm import GraphPairNormGCN, pairnorm, total_pairwise_sq_distance
 from gnn_fraud.pna import GraphPNA, PNALayer
 from gnn_fraud.ppr import PPRDiffusion, diffusion_powers_ppr, ppr_coeffs
+from gnn_fraud.rgcn import RGCNLayer, RelationalGCN, relation_matrix
 from gnn_fraud.rsage import RelSAGELayer, RelationalGraphSAGE
 from gnn_fraud.s2gc import S2GC, averaged_propagation, propagation_powers as s2gc_propagation_powers
 from gnn_fraud.sage import GraphSAGE, SAGELayer
@@ -153,6 +154,7 @@ from gnn_fraud.train import (
     train_pairnorm,
     train_pna,
     train_ppr,
+    train_rgcn,
     train_s2gc,
     train_sage,
     train_sgc,
@@ -277,6 +279,9 @@ __all__ = [
     "HeteroGraph",
     "RELATION_NAMES",
     "PNALayer",
+    "RGCNLayer",
+    "RelationalGCN",
+    "relation_matrix",
     "RelSAGELayer",
     "RelationalGraphSAGE",
     "S2GC",
@@ -372,6 +377,7 @@ __all__ = [
     "train_pairnorm",
     "train_pna",
     "train_ppr",
+    "train_rgcn",
     "train_s2gc",
     "train_sage",
     "train_sgc",
