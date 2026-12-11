@@ -85,6 +85,7 @@ from gnn_fraud.hetero import (
 )
 from gnn_fraud.hetero_gen import HeteroGenerator
 from gnn_fraud.inductive import inductive_evaluate, score_new_nodes
+from gnn_fraud.katz import KatzDiffusion, diffusion_powers_katz, katz_coeffs
 from gnn_fraud.jacobi import (
     JacobiConv,
     jacobi_filter_coeffs,
@@ -146,6 +147,7 @@ from gnn_fraud.train import (
     train_hetero,
     train_jacobi,
     train_jk,
+    train_katz,
     train_leconv,
     train_lightgcn,
     train_linkx,
@@ -266,6 +268,9 @@ __all__ = [
     "TransformerConvLayer",
     "attention_weights",
     "JacobiConv",
+    "KatzDiffusion",
+    "diffusion_powers_katz",
+    "katz_coeffs",
     "LEConvLayer",
     "GraphLEConv",
     "difference_sums",
@@ -368,6 +373,7 @@ __all__ = [
     "train_hetero",
     "train_jacobi",
     "train_jk",
+    "train_katz",
     "train_leconv",
     "train_lightgcn",
     "train_linkx",
