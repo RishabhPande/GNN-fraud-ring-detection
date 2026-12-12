@@ -4,7 +4,7 @@
 [![DOI](https://zenodo.org/badge/23749421.svg)](https://doi.org/10.5281/zenodo.23749421)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen)
-![Tests](https://img.shields.io/badge/tests-616%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-626%20passing-brightgreen)
 [![Tests](https://github.com/RishabhPande/GNN-fraud-ring-detection/actions/workflows/tests.yml/badge.svg)](https://github.com/RishabhPande/GNN-fraud-ring-detection/actions/workflows/tests.yml)
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/RishabhPande/GNN-fraud-ring-detection)
 
@@ -28,7 +28,7 @@ This repo generates that pattern synthetically and learns it with graph neural n
 | SGC, AUC, seed 9 | 0.411 |
 | GATv2, AUC, seed 8 | 0.467 |
 
-Test suite: 616 tests. Full per-seed table in Results below.
+Test suite: 626 tests. Full per-seed table in Results below.
 
 ## Try it in 30 seconds
 
@@ -769,6 +769,30 @@ so the starting attenuation, not its learning, is what sets
 the walk's reach here. One seed only, and Katz diffusion is
 not yet in the seed sweep, like the other recent headlines.
 
+Same split (validation fraction 0.25) with a binomial diffusion
+(`examples/binomial_example.py`): an MLP encoder, then propagation
+powers weighted by the Binomial(K, p) coefficients
+C(K, k) p^k (1 - p)^(K - k), which sum to exactly 1 and average
+K p hops, where the smoothing probability p itself is learned
+in logit space from 0.5:
+
+```
+Binomial diffusion (learned p)      0.50     0.800   1.000   0.889   0.994
+MLP (features only)                 0.23     0.286   0.500   0.364   0.656
+```
+
+Binomial diffusion lands just under the ceiling on this split,
+and it is the only diffusion here with a step-by-step reading:
+the same filter is K rounds of lazy smoothing,
+((1 - p) I + p S)^K, each round keeping a node's state with
+probability 1 - p and taking the neighbour mix with
+probability p, and the tests pin the two computations to each
+other. The learned p moves 0.500 to 0.648, so training raises
+the mean hop count from 5.0 to 6.48 of the K = 10 horizon,
+and on the default split the same model reaches AUC 0.991
+with p at 0.643. One seed only, and binomial diffusion is not
+yet in the seed sweep, like the other recent headlines.
+
 Same split (validation fraction 0.25) with a FeaStNet
 (`examples/feast_example.py`): two layers that route every
 neighbour's state through one of three kernel matrices, the
@@ -1398,6 +1422,7 @@ backwards (numeric-gradient-checked at the layer and end to end).
 * [x] S2GC: Simple Spectral Graph Convolution (Zhu et al., `s2gc.py`/`train_s2gc`) -- MLP encoder, plain average of the self-looped propagation powers `(1 / (K + 1)) sum_k S_hat^k H` up to K = 5, a fixed low-pass filter with no learned filter parameters at all (GPR-GNN learns eleven, GDC learns one), full backprop through the same averaged filter (numeric-gradient-checked end to end); on the seed-7 dense ring it ties the GCN (AUC 0.944 both, F1 0.667) and edges SGC (0.928), with the depth sweep rising 0.678 / 0.878 / 0.944 at K = 0 / 2 / 5, so deeper averaging keeps helping even as the node's own state dilutes to weight 1 / 6 in its mix
 * [x] PPR diffusion: personalized PageRank diffusion with a learned teleport (Klicpera et al., `ppr.py`/`train_ppr`) - an MLP encoder, propagation powers weighted by `alpha (1 - alpha)^k` with the truncated tail mass on the last term (weights sum to exactly 1), the only learned filter parameter the teleport alpha trained in logit space from 0.15, full backprop through the closed-form coefficient gradients (numeric-gradient-checked end to end, including logit_alpha); on the seed-7 dense ring it matches the repo's best models (AUC 1.000, F1 1.000) with the learned teleport falling to 0.082
 * [x] Katz diffusion: unnormalized resolvent diffusion with a learned attenuation (Katz 1953, `katz.py`/`train_katz`) - an MLP encoder, propagation powers weighted by `beta^k` with no normalization (coefficient mass 4.716 at the learned beta, not 1), the only learned filter parameter the attenuation beta trained in logit space from 0.8, full backprop through the closed-form coefficient gradients (numeric-gradient-checked end to end, including logit_beta); on the seed-7 dense ring it reaches AUC 0.994 / F1 0.889 on the example split and AUC 1.000 on the default split, with the init doing the work (beta 0.5 reaches only 0.843 on the default split) and the learned beta barely moving (0.800 to 0.808)
+* [x] Binomial diffusion: binomial lazy-smoothing diffusion with a learned smoothing probability (`binomial.py`/`train_binomial`) - an MLP encoder, propagation powers weighted by `C(K, k) p^k (1 - p)^(K - k)` (weights sum to exactly 1, mean hop count K p), the same filter as K rounds of lazy smoothing `((1 - p) I + p S)^K` with the two computations pinned to each other in tests, the only learned filter parameter the smoothing probability p trained in logit space from 0.5 through the closed-form gradient `theta_k (k - K p)` (numeric-gradient-checked end to end, including logit_p); on the seed-7 dense ring it reaches AUC 0.994 / F1 0.889 on the example split and AUC 0.991 on the default split, with the learned p moving 0.500 to 0.648 (mean hops 5.0 to 6.48)
 * [x] VirtualNodeSAGE: virtual-node GraphSAGE (`vnode.py`/`train_vnode`) - two mean layers, each adding a learned transform of the global mean state to every node (a virtual node connected to every account), full backprop through the self, neighbor-mean, and global broadcast paths (numeric-gradient-checked at the layer and end to end, including the 1 / n global backward); on the seed-7 dense ring it matches SAGE mean (AUC 0.989, F1 0.857), and the post-hoc ablation (zeroing the trained W_glob) leaves AUC exactly unchanged at 0.989, so the global term is context, not the ranking signal, on this graph
 * [x] LightGCN: structure-only embeddings (He et al., `lightgcn.py`/`train_lightgcn`) - free per-node embeddings, propagation under the no-self-loop symmetric normalization with no weight matrices and no nonlinearity, a uniform average over the propagation powers, and a linear head; the model never reads a node feature, full backprop through the same averaged propagation (numeric-gradient-checked end to end, including every embedding row); on the seed-7 dense ring it matches the repo's best models (AUC 1.000, F1 1.000) from the wiring alone, with the depth sweep dropping to AUC 0.717 at K = 0, where a held-out account's embedding is never trained; transductive by construction, so new accounts need a retrain, the opposite trade from the inductive check
 * [x] LINKX: features and structure as separate inputs (Lim et al., `linkx.py`/`train_linkx`) - a feature MLP and a structure MLP over the node's own row-normalized adjacency row (self-loop included, read sparsely), concatenated at the head, no message passing anywhere, full backprop through both branches (numeric-gradient-checked end to end, the structure gradient landing on exactly the columns each row names at the row weight); `branch_norms()` reads the head's split back; on the seed-7 dense ring it matches the repo's best models (AUC 1.000, F1 1.000), with the structure block (norm 5.715) outweighing the feature block (1.578), so the wiring carries the decision in the model's own parameters; one weight column per account, so it is tied to its graph like LightGCN

@@ -13,6 +13,13 @@ from gnn_fraud.appnp import APPNP, propagate_predictions
 from gnn_fraud.arma import ARMALayer, GraphARMA, normalized_propagate
 from gnn_fraud.baseline import MLP, train_mlp
 from gnn_fraud.bern import BernNet, bern_theta_init, bernstein_filter_coeffs, bernstein_terms
+from gnn_fraud.binomial import (
+    BinomialDiffusion,
+    binomial_coeffs,
+    binomial_coeffs_grad_logit,
+    diffusion_powers_binomial,
+    lazy_smoothing,
+)
 from gnn_fraud.cheb import ChebLayer, GraphChebyshev
 from gnn_fraud.chebii import (
     ChebNetII,
@@ -120,6 +127,7 @@ from gnn_fraud.train import (
     train_adgn,
     train_agnn,
     train_appnp,
+    train_binomial,
     train_arma,
     train_bern,
     train_cheb,
@@ -183,6 +191,11 @@ __all__ = [
     "APPNP",
     "ARMALayer",
     "BernNet",
+    "BinomialDiffusion",
+    "binomial_coeffs",
+    "binomial_coeffs_grad_logit",
+    "diffusion_powers_binomial",
+    "lazy_smoothing",
     "DEVICE",
     "FEATURE_NAMES",
     "MERCHANT",
@@ -351,6 +364,7 @@ __all__ = [
     "train_appnp",
     "train_arma",
     "train_bern",
+    "train_binomial",
     "train_cheb",
     "train_chebii",
     "train_dagnn",
