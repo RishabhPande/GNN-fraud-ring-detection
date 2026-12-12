@@ -48,6 +48,7 @@ from gnn_fraud.evaluate import (
     roc_auc,
 )
 from gnn_fraud.fagcn import FAGCN, frequency_split
+from gnn_fraud.feast import FeaStLayer, GraphFeaSt, softmax_assignments
 from gnn_fraud.film import FiLMLayer, GraphFiLM
 from gnn_fraud.gae import (
     GraphAutoEncoder,
@@ -128,6 +129,7 @@ from gnn_fraud.train import (
     train_edge_cls,
     train_elastic,
     train_fagcn,
+    train_feast,
     train_gae,
     train_gated,
     train_gen,
@@ -306,6 +308,9 @@ __all__ = [
     "EdgeHead",
     "FAGCN",
     "frequency_split",
+    "FeaStLayer",
+    "GraphFeaSt",
+    "softmax_assignments",
     "attention_weights_for",
     "averaged_propagation",
     "s2gc_propagation_powers",
@@ -354,6 +359,7 @@ __all__ = [
     "train_elastic",
     "train_edge_head",
     "train_fagcn",
+    "train_feast",
     "train_gae",
     "train_gated",
     "train_gen",
