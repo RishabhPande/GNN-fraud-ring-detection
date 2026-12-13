@@ -17,6 +17,7 @@ from gnn_fraud.dropedge import DropEdgeGCN, sample_keep_mask
 from gnn_fraud.elastic import ElasticGNN
 from gnn_fraud.gdc import GraphDiffusion
 from gnn_fraud.gpr import GPRGNN
+from gnn_fraud.grand import GraphGRAND
 from gnn_fraud.edge_cls import (
     edge_labels,
     edge_train_val_split,
@@ -3539,6 +3540,76 @@ def train_binomial(
         pos_weight = 3.0
     model = BinomialDiffusion(graph.feature_dim, hidden_dim=hidden_dim,
                               K=K, lr=lr, seed=seed, p_init=p_init)
+    labels = {v: graph.labels[v] for v in train_ids}
+    rng = random.Random(seed)
+    train_ids = list(train_ids)
+    history: dict[str, list[float]] = {"train_loss": [], "val_loss": []}
+    best_val = float("inf")
+    best_state = None
+    bad_epochs = 0
+    for _ in range(epochs):
+        rng.shuffle(train_ids)
+        batch_losses = []
+        for i in range(0, len(train_ids), batch_size):
+            batch = train_ids[i:i + batch_size]
+            batch_losses.append(
+                model.train_batch(graph, batch, labels,
+                                  pos_weight=pos_weight))
+        history["train_loss"].append(sum(batch_losses) / len(batch_losses))
+        val_loss = _val_loss(model, graph, val_ids)
+        history["val_loss"].append(val_loss)
+        if val_loss < best_val - 1e-6:
+            best_val = val_loss
+            best_state = model.state_dict()
+            bad_epochs = 0
+        else:
+            bad_epochs += 1
+            if bad_epochs >= patience:
+                break
+    if best_state is not None:
+        model.load_state_dict(best_state)
+    return model, history
+
+
+def train_grand(
+    graph,
+    train_ids: list[int] | None = None,
+    val_ids: list[int] | None = None,
+    hidden_dim: int = 16,
+    K: int = 5,
+    drop_rate: float = 0.5,
+    lr: float = 0.5,
+    batch_size: int = 64,
+    epochs: int = 100,
+    patience: int = 25,
+    seed: int = 0,
+    pos_weight: float | None = None,
+) -> tuple[GraphGRAND, dict]:
+    """Train a GRAND model with early stopping on validation
+    loss and best-checkpoint restore. Same protocol as
+    :func:`train_s2gc`: the propagation needs the whole graph,
+    so each step embeds every node and scores the batch's
+    targets (see :mod:`gnn_fraud.grand`). Validation loss is
+    computed by `predict`, which never drops, so the checkpoint
+    is selected on the deterministic model that will be scored.
+
+    Args:
+        K: propagation order; powers 0..K are averaged.
+        drop_rate: DropNode rate, the probability each node's
+            profile is zeroed for a training batch. 0.0 trains
+            the identical architecture with no augmentation.
+        lr: defaults to 0.5, the GCN family's schedule, like
+            the other propagation models.
+        pos_weight: upweighting of fraud examples in the
+            training loss. Defaults to 3.0, the same value
+            :func:`train_sage` uses.
+    """
+    if train_ids is None or val_ids is None:
+        train_ids, val_ids = train_val_split(graph.labels, seed=seed)
+    if pos_weight is None:
+        pos_weight = 3.0
+    model = GraphGRAND(graph.feature_dim, hidden_dim=hidden_dim,
+                       K=K, lr=lr, seed=seed, drop_rate=drop_rate)
     labels = {v: graph.labels[v] for v in train_ids}
     rng = random.Random(seed)
     train_ids = list(train_ids)

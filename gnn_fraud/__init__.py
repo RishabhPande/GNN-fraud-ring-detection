@@ -76,6 +76,7 @@ from gnn_fraud.gcnii import GCNIIConv, GraphGCNII
 from gnn_fraud.gin import GINLayer, GraphIsomorphism
 from gnn_fraud.gmm import GMMConvLayer, GraphGMM, gaussian_kernel_weights, pseudo_coordinate
 from gnn_fraud.gpr import GPRGNN, ppr_gamma_init, propagate_hidden
+from gnn_fraud.grand import GraphGRAND, dropnode, sample_node_keep_mask
 from gnn_fraud.h2gcn import GraphH2GCN, H2GCNLayer
 from gnn_fraud.generator import FEATURE_NAMES, GraphGenerator
 from gnn_fraud.graph import Graph
@@ -153,6 +154,7 @@ from gnn_fraud.train import (
     train_gin,
     train_gmm,
     train_gpr,
+    train_grand,
     train_h2gcn,
     train_hetero,
     train_jacobi,
@@ -267,6 +269,9 @@ __all__ = [
     "GraphNGCF",
     "NGCFLayer",
     "GraphGenerator",
+    "GraphGRAND",
+    "dropnode",
+    "sample_node_keep_mask",
     "GraphPNA",
     "PPRDiffusion",
     "diffusion_powers_ppr",
@@ -389,6 +394,7 @@ __all__ = [
     "train_gin",
     "train_gmm",
     "train_gpr",
+    "train_grand",
     "train_h2gcn",
     "train_hetero",
     "train_jacobi",

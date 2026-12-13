@@ -4,7 +4,7 @@
 [![DOI](https://zenodo.org/badge/23749421.svg)](https://doi.org/10.5281/zenodo.23749421)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen)
-![Tests](https://img.shields.io/badge/tests-626%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-636%20passing-brightgreen)
 [![Tests](https://github.com/RishabhPande/GNN-fraud-ring-detection/actions/workflows/tests.yml/badge.svg)](https://github.com/RishabhPande/GNN-fraud-ring-detection/actions/workflows/tests.yml)
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/RishabhPande/GNN-fraud-ring-detection)
 
@@ -28,7 +28,7 @@ This repo generates that pattern synthetically and learns it with graph neural n
 | SGC, AUC, seed 9 | 0.411 |
 | GATv2, AUC, seed 8 | 0.467 |
 
-Test suite: 626 tests. Full per-seed table in Results below.
+Test suite: 636 tests. Full per-seed table in Results below.
 
 ## Try it in 30 seconds
 
@@ -722,6 +722,35 @@ not just the shape but the mixing weights themselves were never
 the unknown here. One seed only, and S2GC is not yet in the seed
 sweep, like the other recent headlines.
 
+Same protocol with GRAND (`examples/grand_example.py`): the
+S2GC-shaped averaged propagation (K = 5) and the same head, but
+trained on DropNode samples - each batch, every account's
+profile is zeroed with probability 0.5 (survivors scaled by 2)
+and the propagation has to refill the missing accounts from
+their neighbours. Scoring never drops. The example's control is
+the identical architecture at drop rate 0, and its second half
+deletes 30 percent of all profiles (58 of 200 accounts, one
+seeded mask for both models) and re-scores:
+
+```
+GRAND (DropNode 0.5)                0.15     0.500   0.667   0.571   0.917
+Averaged prop (no drop)             0.25     0.667   0.667   0.667   0.935
+MLP (features only)                 0.18     1.000   0.667   0.800   0.769
+Damaged graph (30% profiles gone):  GRAND AUC 0.926, control AUC 0.870
+```
+
+The trade is stated plainly: the augmentation costs a little
+on clean data (AUC 0.917 vs 0.935, F1 0.571 vs 0.667) and buys
+it back under damage - the control falls 0.065 when a third of
+the profiles vanish, GRAND does not fall at all (0.926, a hair
+above its own clean number, which at one seed and one mask is
+noise around flat, not a gain). This implementation draws one
+DropNode sample per batch and omits the paper's consistency
+regularizer, so what is tested is DropNode plus averaged
+propagation, not the full GRAND objective. One seed only, and
+GRAND is not yet in the seed sweep, like the other recent
+headlines.
+
 Same protocol with a PPR diffusion (`examples/ppr_example.py`): an
 MLP encoder, then personalized PageRank propagation of the hidden
 states, where the geometric weights alpha (1 - alpha)^k carry the
@@ -1375,6 +1404,7 @@ backwards (numeric-gradient-checked at the layer and end to end).
 * GatedGCN's gates join the repo's list of per-edge weighting mechanisms that barely separate on the dense ring, and the reason is the same one GAT, DAGNN, and FiLM taught: the profiles the gate reads are camouflaged, so there is little per-edge signal to key on (ring-to-ring mean gate 0.619 vs 0.606 for every other edge, biases moving only to 0.079 and 0.025). What the gate changes is the shape of the decision, not the ranking here: a sigmoid gate can shut a single counterparty off without touching the others, where a softmax can only reallocate a fixed budget of attention, and the model still reaches the ceiling (AUC 1.000, F1 1.000) because the gated sum keeps the neighbourhood count GraphConv's plain sum keeps. One seed only, and it is not yet in the seed sweep.
 * GENConv's learnable temperature is the repo's cleanest case of a mechanism whose *init* does the work its learning was supposed to do: the softmax family contains exactly the two aggregators the seed sweep separates (mean at beta = 0, max at large beta, and max-pool is perfect on every seed while mean collapses on two), yet both betas stay within 0.02 of their 1.0 init (1.018, 1.012), because the beta gradient is the per-dimension weighted variance of the neighbour states and camouflaged neighbours agree, so the variance, and the pressure to travel, is small. The model still edges SAGE mean on AUC (0.981 vs 0.978) at that near-init point, since a beta-1 softmax is already a slightly sharpened mean (top-neighbour weight 0.126 vs a uniform 0.095 on ring members), which cuts both ways as a lesson: a fixed mild sharpening is worth a little ranking here, and a learnable temperature is not, on this generator, a route to discovering the max. One seed only, and it is not yet in the seed sweep.
 * FeaStNet's routing is the strongest per-pair mechanism in the repo - a whole kernel matrix per pair, not a scalar weight - and it still barely separates: the mean assignment stays near its uniform start and near-identical for ring and background targets (top-kernel share 0.384 vs 0.368), and the three kernels train to near-identical norms. The pattern across GAT, FiLM, GatedGCN, and now FeaSt is consistent enough to state plainly: on camouflaged profiles, no learned per-pair weighting finds a signal the profiles do not contain, and every one of these models that reaches the ceiling does it on the strength of the aggregation underneath the weighting - here the unnormalized, count-preserving sum it shares with GIN and GraphConv. One seed only, and it is not yet in the seed sweep.
+* GRAND's DropNode is the first augmentation in the repo aimed at the inputs rather than the wiring (DropEdge drops edges), and its result is a trade, not a win: training with half the profiles randomly deleted costs clean-data ranking (AUC 0.917 vs the identical control's 0.935) and repays it exactly in the condition it trains for, holding AUC 0.926 with 30 percent of profiles deleted while the control falls to 0.870. The mechanism is the refill: a dropped account's encoder state is its bias alone, so everything the model knows about it at scoring time arrives through the propagation, which is the same reason the wiring-only models (LightGCN, LINKX) work on this generator at all. One seed and one damage mask only, and it is not yet in the seed sweep.
 
 ## Roadmap
 
@@ -1442,6 +1472,7 @@ backwards (numeric-gradient-checked at the layer and end to end).
 * [x] R-GCN: Relational GCN with basis decomposition (Schlichtkrull et al., `rgcn.py`/`train_rgcn`) - two full-graph layers, per-relation normalization `1 / |N_r(v)|`, per-type self matrices, and relation matrices materialized as `W_r = sum_b a[r][b] V_b` from bases shared per neighbor type, full backprop through the bases and coefficients (numeric-gradient-checked end to end, including a basis entry and a coefficient off their inits); with `num_bases=1` relations sharing a neighbor type are exact scalar multiples of each other, pinned in tests; on the seed-7 hetero graph it reaches AUC 1.000 / F1 1.000 against Relational GraphSAGE's 0.994 / 0.889, with TRANSFERS and USED_BY leaning on different bases (1.238/0.094 vs 0.190/1.078)
 * [x] Graph Autoencoder for link prediction (Kipf and Welling, `gae.py`/`train_gae`) - two-layer GCN encoder with a LINEAR second layer and a parameter-free inner-product decoder (`p(u, v) = sigmoid(z_u . z_v)`), trained on observed edges against per-epoch re-sampled non-edges, full backprop through the decoder cross terms into both endpoints and through both encoder layers (numeric-gradient-checked end to end over every W1/b1/W2/b2 parameter); `link_split` removes the validation edges from the training graph so held-out links never leak through the encoder's own wiring, and negative sampling excludes held-out positives; on the seed-7 dense ring it ranks held-out ring-internal links at AUC 0.910 while all held-out links sit at 0.599, because background edges in the sparse generator carry almost no structure to predict (common-neighbor heuristic 0.686 on the same split)
 * [x] FeaStNet: feature-steered convolution (Verma et al., `feast.py`/`train_feast`) - two layers, each routing every neighbour's state through one of three kernel matrices under a per-pair softmax assignment from a learned linear map of the two endpoints' concatenated states, summed unnormalized over neighbours plus self, full backprop through the softmax Jacobian into both endpoints and every kernel (numeric-gradient-checked at the layer, including the input gradient, and end to end, including the assignment vectors off their start); `M = 1` is exactly a plain sum aggregation and zero assignment vectors give exactly the uniform `1 / M` routing, both pinned in tests; on the seed-7 dense ring it matches the repo's best models (AUC 1.000, F1 1.000 on the example split), with the routing staying near-uniform and near-identical for ring and background targets ([0.343, 0.376, 0.281] vs [0.345, 0.352, 0.303]), so the count-preserving sum underneath, not the feature steering, does the ranking
+* [x] GRAND: Graph Random Neural Network with DropNode (Feng et al., `grand.py`/`train_grand`) - an MLP encoder, a parameter-free averaged propagation of order K = 5 over the hidden states (the S2GC filter, reused), and a linear head, trained on DropNode samples: each batch zeroing every node's profile independently with probability `drop_rate` (survivors scaled by `1 / (1 - drop_rate)`, a fresh mask per batch from a dedicated seed stream, the mask recorded on the model), full backprop through the symmetric averaged propagation in the deterministic rate-0 mode (numeric-gradient-checked end to end); rate 0 is exactly the unaugmented model and `predict` never drops, both pinned in tests; on the seed-7 dense ring it reaches AUC 0.917 / F1 0.571 against the identical no-drop control's 0.935 / 0.667 on clean data, and holds AUC 0.926 when 30 percent of profiles are deleted where the control falls to 0.870; one DropNode sample per batch and no consistency regularizer, so this is DropNode plus averaged propagation, not the paper's full objective
 
 ## Tests
 
