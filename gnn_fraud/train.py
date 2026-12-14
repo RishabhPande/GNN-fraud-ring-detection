@@ -18,6 +18,7 @@ from gnn_fraud.elastic import ElasticGNN
 from gnn_fraud.gdc import GraphDiffusion
 from gnn_fraud.gpr import GPRGNN
 from gnn_fraud.grand import GraphGRAND
+from gnn_fraud.nb import NBDiffusion
 from gnn_fraud.edge_cls import (
     edge_labels,
     edge_train_val_split,
@@ -3610,6 +3611,62 @@ def train_grand(
         pos_weight = 3.0
     model = GraphGRAND(graph.feature_dim, hidden_dim=hidden_dim,
                        K=K, lr=lr, seed=seed, drop_rate=drop_rate)
+    labels = {v: graph.labels[v] for v in train_ids}
+    rng = random.Random(seed)
+    train_ids = list(train_ids)
+    history: dict[str, list[float]] = {"train_loss": [], "val_loss": []}
+    best_val = float("inf")
+    best_state = None
+    bad_epochs = 0
+    for _ in range(epochs):
+        rng.shuffle(train_ids)
+        batch_losses = []
+        for i in range(0, len(train_ids), batch_size):
+            batch = train_ids[i:i + batch_size]
+            batch_losses.append(
+                model.train_batch(graph, batch, labels,
+                                  pos_weight=pos_weight))
+        history["train_loss"].append(sum(batch_losses) / len(batch_losses))
+        val_loss = _val_loss(model, graph, val_ids)
+        history["val_loss"].append(val_loss)
+        if val_loss < best_val - 1e-6:
+            best_val = val_loss
+            best_state = model.state_dict()
+            bad_epochs = 0
+        else:
+            bad_epochs += 1
+            if bad_epochs >= patience:
+                break
+    if best_state is not None:
+        model.load_state_dict(best_state)
+    return model, history
+
+def train_nb(
+    graph,
+    train_ids: list[int] | None = None,
+    val_ids: list[int] | None = None,
+    hidden_dim: int = 16,
+    K: int = 10,
+    p_init: float = 0.4,
+    lr: float = 0.5,
+    batch_size: int = 64,
+    epochs: int = 100,
+    patience: int = 25,
+    seed: int = 0,
+    pos_weight: float | None = None,
+) -> tuple[NBDiffusion, dict]:
+    """Train a negative-binomial diffusion model with early stopping on
+    validation loss and best-checkpoint restore. Same protocol
+    as train_binomial: propagation needs the whole graph, so each
+    step embeds every node and scores the batch's targets.
+    Default schedule is the GCN family's (100 epochs, patience
+    25, lr 0.5)."""
+    if train_ids is None or val_ids is None:
+        train_ids, val_ids = train_val_split(graph.labels, seed=seed)
+    if pos_weight is None:
+        pos_weight = 3.0
+    model = NBDiffusion(graph.feature_dim, hidden_dim=hidden_dim,
+                              K=K, lr=lr, seed=seed, p_init=p_init)
     labels = {v: graph.labels[v] for v in train_ids}
     rng = random.Random(seed)
     train_ids = list(train_ids)

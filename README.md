@@ -4,7 +4,7 @@
 [![DOI](https://zenodo.org/badge/23749421.svg)](https://doi.org/10.5281/zenodo.23749421)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen)
-![Tests](https://img.shields.io/badge/tests-636%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-645%20passing-brightgreen)
 [![Tests](https://github.com/RishabhPande/GNN-fraud-ring-detection/actions/workflows/tests.yml/badge.svg)](https://github.com/RishabhPande/GNN-fraud-ring-detection/actions/workflows/tests.yml)
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/RishabhPande/GNN-fraud-ring-detection)
 
@@ -28,7 +28,7 @@ This repo generates that pattern synthetically and learns it with graph neural n
 | SGC, AUC, seed 9 | 0.411 |
 | GATv2, AUC, seed 8 | 0.467 |
 
-Test suite: 636 tests. Full per-seed table in Results below.
+Test suite: 645 tests. Full per-seed table in Results below.
 
 ## Try it in 30 seconds
 
@@ -822,6 +822,32 @@ and on the default split the same model reaches AUC 0.991
 with p at 0.643. One seed only, and binomial diffusion is not
 yet in the seed sweep, like the other recent headlines.
 
+Same split (validation fraction 0.25) with a negative-binomial
+diffusion (`examples/nb_example.py`): an MLP encoder, then
+propagation powers weighted by a NegativeBinomial(r = 2, p)
+distribution over hop counts, the truncated tail mass on the
+last term so the weights sum to exactly 1, and the success
+probability p itself learned in logit space from 0.4:
+
+```
+NB diffusion (learned p)            0.59     1.000   1.000   1.000   1.000
+PPR diffusion (learned alpha)       0.50     1.000   1.000   1.000   1.000
+MLP (features only)                 0.23     0.286   0.500   0.364   0.656
+```
+
+NB diffusion matches PPR at the ceiling on this split, and
+its coefficients show the shape doing what it was built to
+do: against a geometric at the same per-hop decay, the
+(k + 1) polynomial prefactor at r = 2 shifts mass toward
+longer hops, and training leans into that - the learned p
+falls from 0.400 to 0.219, so the untruncated mean hop count
+rises from 3.00 to 7.14. The truncated tail is the honest
+caveat, larger here than PPR's: at K = 10 the last term
+carries 0.270 of the mass, so the effective filter is the
+NB head plus a large deep term, not a clean NB decay. One
+seed only, and NB diffusion is not yet in the seed sweep,
+like the other recent headlines.
+
 Same split (validation fraction 0.25) with a FeaStNet
 (`examples/feast_example.py`): two layers that route every
 neighbour's state through one of three kernel matrices, the
@@ -1472,6 +1498,7 @@ backwards (numeric-gradient-checked at the layer and end to end).
 * [x] R-GCN: Relational GCN with basis decomposition (Schlichtkrull et al., `rgcn.py`/`train_rgcn`) - two full-graph layers, per-relation normalization `1 / |N_r(v)|`, per-type self matrices, and relation matrices materialized as `W_r = sum_b a[r][b] V_b` from bases shared per neighbor type, full backprop through the bases and coefficients (numeric-gradient-checked end to end, including a basis entry and a coefficient off their inits); with `num_bases=1` relations sharing a neighbor type are exact scalar multiples of each other, pinned in tests; on the seed-7 hetero graph it reaches AUC 1.000 / F1 1.000 against Relational GraphSAGE's 0.994 / 0.889, with TRANSFERS and USED_BY leaning on different bases (1.238/0.094 vs 0.190/1.078)
 * [x] Graph Autoencoder for link prediction (Kipf and Welling, `gae.py`/`train_gae`) - two-layer GCN encoder with a LINEAR second layer and a parameter-free inner-product decoder (`p(u, v) = sigmoid(z_u . z_v)`), trained on observed edges against per-epoch re-sampled non-edges, full backprop through the decoder cross terms into both endpoints and through both encoder layers (numeric-gradient-checked end to end over every W1/b1/W2/b2 parameter); `link_split` removes the validation edges from the training graph so held-out links never leak through the encoder's own wiring, and negative sampling excludes held-out positives; on the seed-7 dense ring it ranks held-out ring-internal links at AUC 0.910 while all held-out links sit at 0.599, because background edges in the sparse generator carry almost no structure to predict (common-neighbor heuristic 0.686 on the same split)
 * [x] FeaStNet: feature-steered convolution (Verma et al., `feast.py`/`train_feast`) - two layers, each routing every neighbour's state through one of three kernel matrices under a per-pair softmax assignment from a learned linear map of the two endpoints' concatenated states, summed unnormalized over neighbours plus self, full backprop through the softmax Jacobian into both endpoints and every kernel (numeric-gradient-checked at the layer, including the input gradient, and end to end, including the assignment vectors off their start); `M = 1` is exactly a plain sum aggregation and zero assignment vectors give exactly the uniform `1 / M` routing, both pinned in tests; on the seed-7 dense ring it matches the repo's best models (AUC 1.000, F1 1.000 on the example split), with the routing staying near-uniform and near-identical for ring and background targets ([0.343, 0.376, 0.281] vs [0.345, 0.352, 0.303]), so the count-preserving sum underneath, not the feature steering, does the ranking
+* [x] NB diffusion: negative-binomial diffusion with a learned success probability (`nb.py`/`train_nb`) - an MLP encoder, propagation powers weighted by `C(r + k - 1, k) p^r (1 - p)^k` at r = 2 with the truncated tail mass on the last term (weights sum to exactly 1), the only learned filter parameter the success probability p trained in logit space from 0.4 through the closed-form gradient `theta_k (r (1 - p) - k p)` with the tail term taking the negative sum (numeric-gradient-checked end to end, including logit_p); r = 1 is exactly the geometric shape, pinned in tests; on the seed-7 dense ring it matches PPR diffusion at the ceiling (AUC 1.000 / F1 1.000 on the example split), with the learned p falling 0.400 to 0.219 (untruncated mean hops 3.00 to 7.14) and the K = 10 tail term carrying 0.270 of the mass
 * [x] GRAND: Graph Random Neural Network with DropNode (Feng et al., `grand.py`/`train_grand`) - an MLP encoder, a parameter-free averaged propagation of order K = 5 over the hidden states (the S2GC filter, reused), and a linear head, trained on DropNode samples: each batch zeroing every node's profile independently with probability `drop_rate` (survivors scaled by `1 / (1 - drop_rate)`, a fresh mask per batch from a dedicated seed stream, the mask recorded on the model), full backprop through the symmetric averaged propagation in the deterministic rate-0 mode (numeric-gradient-checked end to end); rate 0 is exactly the unaugmented model and `predict` never drops, both pinned in tests; on the seed-7 dense ring it reaches AUC 0.917 / F1 0.571 against the identical no-drop control's 0.935 / 0.667 on clean data, and holds AUC 0.926 when 30 percent of profiles are deleted where the control falls to 0.870; one DropNode sample per batch and no consistency regularizer, so this is DropNode plus averaged propagation, not the paper's full objective
 
 ## Tests
