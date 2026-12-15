@@ -112,6 +112,7 @@ from gnn_fraud.ngcf import GraphNGCF, NGCFLayer
 from gnn_fraud.graphnorm import GraphNorm, GraphNormGCN, graphnorm
 from gnn_fraud.pairnorm import GraphPairNormGCN, pairnorm, total_pairwise_sq_distance
 from gnn_fraud.pna import GraphPNA, PNALayer
+from gnn_fraud.powerlaw import PowerLawDiffusion, diffusion_powers_powerlaw, powerlaw_coeffs, powerlaw_coeffs_grad_s
 from gnn_fraud.ppr import PPRDiffusion, diffusion_powers_ppr, ppr_coeffs
 from gnn_fraud.rgcn import RGCNLayer, RelationalGCN, relation_matrix
 from gnn_fraud.rsage import RelSAGELayer, RelationalGraphSAGE
@@ -169,6 +170,7 @@ from gnn_fraud.train import (
     train_ngcf,
     train_pairnorm,
     train_pna,
+    train_powerlaw,
     train_ppr,
     train_rgcn,
     train_s2gc,
@@ -280,6 +282,10 @@ __all__ = [
     "sample_node_keep_mask",
     "GraphPNA",
     "PPRDiffusion",
+    "PowerLawDiffusion",
+    "powerlaw_coeffs",
+    "powerlaw_coeffs_grad_s",
+    "diffusion_powers_powerlaw",
     "diffusion_powers_ppr",
     "ppr_coeffs",
     "GraphNorm",
@@ -415,6 +421,7 @@ __all__ = [
     "train_mlp",
     "train_pairnorm",
     "train_pna",
+    "train_powerlaw",
     "train_ppr",
     "train_rgcn",
     "train_s2gc",
