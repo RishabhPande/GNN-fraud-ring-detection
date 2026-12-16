@@ -20,6 +20,7 @@ from gnn_fraud.binomial import (
     diffusion_powers_binomial,
     lazy_smoothing,
 )
+from gnn_fraud.cauchy import CauchyDiffusion, cauchy_coeffs, cauchy_coeffs_grad_log_s, cauchy_raw, diffusion_powers_cauchy
 from gnn_fraud.cheb import ChebLayer, GraphChebyshev
 from gnn_fraud.chebii import (
     ChebNetII,
@@ -133,6 +134,7 @@ from gnn_fraud.train import (
     train_binomial,
     train_arma,
     train_bern,
+    train_cauchy,
     train_cheb,
     train_chebii,
     train_dagnn,
@@ -211,6 +213,11 @@ __all__ = [
     "TRANSFERS",
     "USED_BY",
     "USES",
+    "CauchyDiffusion",
+    "cauchy_coeffs",
+    "cauchy_coeffs_grad_log_s",
+    "cauchy_raw",
+    "diffusion_powers_cauchy",
     "ChebLayer",
     "ChebNetII",
     "chebii_cheb_coeffs",
@@ -382,6 +389,7 @@ __all__ = [
     "train_arma",
     "train_bern",
     "train_binomial",
+    "train_cauchy",
     "train_cheb",
     "train_chebii",
     "train_dagnn",
