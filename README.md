@@ -4,7 +4,7 @@
 [![DOI](https://zenodo.org/badge/23749421.svg)](https://doi.org/10.5281/zenodo.23749421)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen)
-![Tests](https://img.shields.io/badge/tests-665%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-675%20passing-brightgreen)
 [![Tests](https://github.com/RishabhPande/GNN-fraud-ring-detection/actions/workflows/tests.yml/badge.svg)](https://github.com/RishabhPande/GNN-fraud-ring-detection/actions/workflows/tests.yml)
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/RishabhPande/GNN-fraud-ring-detection)
 
@@ -28,7 +28,7 @@ This repo generates that pattern synthetically and learns it with graph neural n
 | SGC, AUC, seed 9 | 0.411 |
 | GATv2, AUC, seed 8 | 0.467 |
 
-Test suite: 665 tests. Full per-seed table in Results below.
+Test suite: 675 tests. Full per-seed table in Results below.
 
 ## Try it in 30 seconds
 
@@ -903,6 +903,30 @@ flat head, not a reversed profile. One seed only, and
 Cauchy diffusion is not yet in the seed sweep, like the
 other recent headlines.
 
+Same split (validation fraction 0.25) with a Gaussian
+diffusion (`examples/gaussian_example.py`): an MLP encoder,
+then propagation powers weighted by `exp(-s k^2)` normalized
+over k = 0..K, the fastest-falling shape in the family, and
+the scale s itself learned in log space from 0.05:
+
+```
+Gaussian diffusion (learned s)      0.43     1.000   1.000   1.000   1.000
+Cauchy diffusion (learned s)        0.40     1.000   1.000   1.000   1.000
+MLP (features only)                 0.23     0.286   0.500   0.364   0.656
+```
+
+Gaussian diffusion matches Cauchy at the ceiling on this
+split, and the learned scale moves the same direction the
+other wide-walk shapes did, toward a wider walk: s falls from
+0.050 to 0.017, so the mean hop count rises to 3.57 and the
+deep term keeps real mass (theta_10 0.026 against theta_0
+0.144) despite a tail that, at the init, falls far faster
+than Cauchy's. Given the freedom to localize, training
+widens anyway: on this generator the pocket is wider than
+the shallow neighborhood, whichever tail shape carries the
+mass out there. One seed only, and Gaussian diffusion is not
+yet in the seed sweep, like the other recent headlines.
+
 Same split (validation fraction 0.25) with a FeaStNet
 (`examples/feast_example.py`): two layers that route every
 neighbour's state through one of three kernel matrices, the
@@ -1556,6 +1580,7 @@ backwards (numeric-gradient-checked at the layer and end to end).
 * [x] NB diffusion: negative-binomial diffusion with a learned success probability (`nb.py`/`train_nb`) - an MLP encoder, propagation powers weighted by `C(r + k - 1, k) p^r (1 - p)^k` at r = 2 with the truncated tail mass on the last term (weights sum to exactly 1), the only learned filter parameter the success probability p trained in logit space from 0.4 through the closed-form gradient `theta_k (r (1 - p) - k p)` with the tail term taking the negative sum (numeric-gradient-checked end to end, including logit_p); r = 1 is exactly the geometric shape, pinned in tests; on the seed-7 dense ring it matches PPR diffusion at the ceiling (AUC 1.000 / F1 1.000 on the example split), with the learned p falling 0.400 to 0.219 (untruncated mean hops 3.00 to 7.14) and the K = 10 tail term carrying 0.270 of the mass
 * [x] Power-law diffusion: zeta diffusion with a learned decay exponent (`powerlaw.py`/`train_powerlaw`) - an MLP encoder, propagation powers weighted by `(k + 1)^-s` normalized over k = 0..K (weights sum to exactly 1 for every real s, no tail convention and no reparameterization), the only learned filter parameter the exponent s trained directly from the harmonic init 1.0 through the closed-form gradient `theta_k (E_theta[ln(j + 1)] - ln(k + 1))` (numeric-gradient-checked end to end, including s); s = 0 is exactly the uniform average, pinned in tests; on the seed-7 dense ring it matches NB diffusion at the ceiling (AUC 1.000 / F1 1.000 on the example split), with the learned s falling 1.000 to -0.574 so the weights grow with hop count (theta_0 0.034 to theta_10 0.134, mean hops 6.07), a profile no exponential shape in the family can express at any parameter value
 * [x] Cauchy diffusion: rational-quadratic diffusion with a learned scale (`cauchy.py`/`train_cauchy`) - an MLP encoder, propagation powers weighted by `1 / (1 + s k^2)` normalized over k = 0..K (weights sum to exactly 1 for every s >= 0), the only learned filter parameter the scale s trained in log space from 0.1 through the closed-form gradient `theta_k (w_k - E_theta[w])` with w the unnormalized weights (numeric-gradient-checked end to end, including log s); s = 0 is exactly the uniform average, pinned in tests; on the seed-7 dense ring it matches power-law diffusion at the ceiling (AUC 1.000 / F1 1.000 on the example split), with the learned s falling 0.100 to 0.041 (mean hops 3.40, theta_0 0.165 to theta_10 0.032) under a flat head (theta_1 0.158) no exponential shape in the family expresses
+* [x] Gaussian diffusion: Gaussian diffusion with a learned scale (`gaussian.py`/`train_gaussian`) - an MLP encoder, propagation powers weighted by `exp(-s k^2)` normalized over k = 0..K (weights sum to exactly 1 for every s >= 0), the only learned filter parameter the scale s trained in log space from 0.05 through the closed-form gradient `theta_k * s * (E_theta[k^2] - k^2)` (numeric-gradient-checked end to end, including log s); s = 0 is exactly the uniform average, pinned in tests; on the seed-7 dense ring it matches Cauchy diffusion at the ceiling (AUC 1.000 / F1 1.000 on the example split), with the learned s falling 0.050 to 0.017 (mean hops 3.57, theta_0 0.144 to theta_10 0.026), so training widens the walk despite the family's fastest-falling tail
 * [x] GRAND: Graph Random Neural Network with DropNode (Feng et al., `grand.py`/`train_grand`) - an MLP encoder, a parameter-free averaged propagation of order K = 5 over the hidden states (the S2GC filter, reused), and a linear head, trained on DropNode samples: each batch zeroing every node's profile independently with probability `drop_rate` (survivors scaled by `1 / (1 - drop_rate)`, a fresh mask per batch from a dedicated seed stream, the mask recorded on the model), full backprop through the symmetric averaged propagation in the deterministic rate-0 mode (numeric-gradient-checked end to end); rate 0 is exactly the unaugmented model and `predict` never drops, both pinned in tests; on the seed-7 dense ring it reaches AUC 0.917 / F1 0.571 against the identical no-drop control's 0.935 / 0.667 on clean data, and holds AUC 0.926 when 30 percent of profiles are deleted where the control falls to 0.870; one DropNode sample per batch and no consistency regularizer, so this is DropNode plus averaged propagation, not the paper's full objective
 
 ## Tests
