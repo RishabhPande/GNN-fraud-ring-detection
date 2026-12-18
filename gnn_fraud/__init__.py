@@ -22,6 +22,7 @@ from gnn_fraud.binomial import (
 )
 from gnn_fraud.cauchy import CauchyDiffusion, cauchy_coeffs, cauchy_coeffs_grad_log_s, cauchy_raw, diffusion_powers_cauchy
 from gnn_fraud.gaussian import GaussianDiffusion, diffusion_powers_gaussian, gaussian_coeffs, gaussian_coeffs_grad_log_s, gaussian_raw
+from gnn_fraud.stretched import StretchedDiffusion, diffusion_powers_stretched, stretched_coeffs, stretched_coeffs_grad_log_s, stretched_raw
 from gnn_fraud.cheb import ChebLayer, GraphChebyshev
 from gnn_fraud.chebii import (
     ChebNetII,
@@ -137,6 +138,7 @@ from gnn_fraud.train import (
     train_bern,
     train_cauchy,
     train_gaussian,
+    train_stretched,
     train_cheb,
     train_chebii,
     train_dagnn,
@@ -217,6 +219,11 @@ __all__ = [
     "USES",
     "CauchyDiffusion",
     "GaussianDiffusion",
+    "StretchedDiffusion",
+    "stretched_coeffs",
+    "stretched_coeffs_grad_log_s",
+    "stretched_raw",
+    "diffusion_powers_stretched",
     "gaussian_coeffs",
     "gaussian_coeffs_grad_log_s",
     "gaussian_raw",
@@ -398,6 +405,7 @@ __all__ = [
     "train_binomial",
     "train_cauchy",
     "train_gaussian",
+    "train_stretched",
     "train_cheb",
     "train_chebii",
     "train_dagnn",
