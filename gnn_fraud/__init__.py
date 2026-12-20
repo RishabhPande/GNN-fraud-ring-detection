@@ -25,6 +25,7 @@ from gnn_fraud.gaussian import GaussianDiffusion, diffusion_powers_gaussian, gau
 from gnn_fraud.stretched import StretchedDiffusion, diffusion_powers_stretched, stretched_coeffs, stretched_coeffs_grad_log_s, stretched_raw
 from gnn_fraud.harmonic import HarmonicDiffusion, diffusion_powers_harmonic, harmonic_coeffs, harmonic_coeffs_grad_log_s, harmonic_raw
 from gnn_fraud.invsqrt import InvSqrtDiffusion, diffusion_powers_invsqrt, invsqrt_coeffs, invsqrt_coeffs_grad_log_s, invsqrt_raw
+from gnn_fraud.logdiff import LogDiffusion, diffusion_powers_logdiff, logdiff_coeffs, logdiff_coeffs_grad_log_s, logdiff_raw
 from gnn_fraud.cheb import ChebLayer, GraphChebyshev
 from gnn_fraud.chebii import (
     ChebNetII,
@@ -143,6 +144,7 @@ from gnn_fraud.train import (
     train_stretched,
     train_harmonic,
     train_invsqrt,
+    train_logdiff,
     train_cheb,
     train_chebii,
     train_dagnn,
@@ -226,6 +228,11 @@ __all__ = [
     "StretchedDiffusion",
     "HarmonicDiffusion",
     "InvSqrtDiffusion",
+    "LogDiffusion",
+    "logdiff_coeffs",
+    "logdiff_coeffs_grad_log_s",
+    "logdiff_raw",
+    "diffusion_powers_logdiff",
     "invsqrt_coeffs",
     "invsqrt_coeffs_grad_log_s",
     "invsqrt_raw",
@@ -422,6 +429,7 @@ __all__ = [
     "train_stretched",
     "train_harmonic",
     "train_invsqrt",
+    "train_logdiff",
     "train_cheb",
     "train_chebii",
     "train_dagnn",
