@@ -4,7 +4,7 @@
 [![DOI](https://zenodo.org/badge/23749421.svg)](https://doi.org/10.5281/zenodo.23749421)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen)
-![Tests](https://img.shields.io/badge/tests-755%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-765%20passing-brightgreen)
 [![Tests](https://github.com/RishabhPande/GNN-fraud-ring-detection/actions/workflows/tests.yml/badge.svg)](https://github.com/RishabhPande/GNN-fraud-ring-detection/actions/workflows/tests.yml)
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/RishabhPande/GNN-fraud-ring-detection)
 
@@ -28,7 +28,7 @@ This repo generates that pattern synthetically and learns it with graph neural n
 | SGC, AUC, seed 9 | 0.411 |
 | GATv2, AUC, seed 8 | 0.467 |
 
-Test suite: 755 tests. Full per-seed table in Results below.
+Test suite: 765 tests. Full per-seed table in Results below.
 
 ## Try it in 30 seconds
 
@@ -1137,6 +1137,33 @@ neighborhood, whichever tail shape carries the mass out
 there. One seed only, and sixth-root diffusion is not yet
 in the seed sweep, like the other recent headlines.
 
+Same split (validation fraction 0.25) with a seventh-root
+diffusion (`examples/seventhroot_example.py`): an MLP encoder,
+then propagation powers weighted by
+`(1 + s k) ** (-1/7)` normalized over k = 0..K, a tail that
+falls as k ** (-1/7), the heaviest power tail in the family,
+and the scale s itself learned in log space from 1.0:
+
+```
+SeventhRoot diffusion (learned s)   0.61     1.000   1.000   1.000   1.000
+Sixth-root diffusion (learned s)    0.49     1.000   1.000   1.000   1.000
+MLP (features only)                 0.23     0.286   0.500   0.364   0.656
+```
+
+Seventh-root diffusion matches sixth-root at the ceiling on
+this split, and the learned scale moves the same direction
+the other wide-walk shapes did, toward a wider walk: s
+falls from 1.000 to 0.867, so the mean hop count rises to
+4.70 and the deep term keeps more mass than the sixth
+root's (theta_10 0.081 against theta_0 0.112), because
+(1 + s k) ** (-1/7) falls only as k ** (-1/7). Only the
+logarithmic shape falls slower, and it is not a power at
+all. Given the freedom to localize, training widens anyway:
+on this generator the pocket is wider than the shallow
+neighborhood, whichever tail shape carries the mass out
+there. One seed only, and seventh-root diffusion is not yet
+in the seed sweep, like the other recent headlines.
+
 Same split (validation fraction 0.25) with a FeaStNet
 (`examples/feast_example.py`): two layers that route every
 neighbour's state through one of three kernel matrices, the
@@ -1799,6 +1826,7 @@ backwards (numeric-gradient-checked at the layer and end to end).
 * [x] Fourth-root diffusion: fourth-root diffusion with a learned scale (`fourthroot.py`/`train_fourthroot`) - an MLP encoder, propagation powers weighted by `(1 + s k) ** (-1/4)` normalized over k = 0..K (weights sum to exactly 1 for every s >= 0), the only learned filter parameter the scale s trained in log space from 1.0 through the closed-form gradient `(1/4) * theta_k * (E_theta[a] - a_k)` with `a_k = s k / (1 + s k)` (numeric-gradient-checked end to end, including log s); s = 0 is exactly the uniform average, pinned in tests; the tail falls as k ** (-1/4), the heaviest power tail in the family, heavier than the cube root (at s = 1 and k = 10, 0.549 of the head against 0.449); on the seed-7 dense ring it matches CubeRoot diffusion at the ceiling (AUC 1.000 / F1 1.000 on the example split), with the learned s falling 1.000 to 0.779 (mean hops 4.49, theta_0 0.128 to theta_10 0.074), so training widens the walk under the heaviest power tail in the family
 * [x] Fifth-root diffusion: fifth-root diffusion with a learned scale (`fifthroot.py`/`train_fifthroot`) - an MLP encoder, propagation powers weighted by `(1 + s k) ** (-1/5)` normalized over k = 0..K (weights sum to exactly 1 for every s >= 0), the only learned filter parameter the scale s trained in log space from 1.0 through the closed-form gradient `(1/5) * theta_k * (E_theta[a] - a_k)` with `a_k = s k / (1 + s k)` (numeric-gradient-checked end to end, including log s); s = 0 is exactly the uniform average, pinned in tests; the tail falls as k ** (-1/5), the heaviest power tail in the family, heavier than the fourth root (at s = 1 and k = 10, 0.619 of the head against 0.549); on the seed-7 dense ring it matches Fourth-root diffusion at the ceiling (AUC 1.000 / F1 1.000 on the example split), with the learned s falling 1.000 to 0.829 (mean hops 4.58, theta_0 0.121 to theta_10 0.077), so training widens the walk under the heaviest power tail in the family
 * [x] Sixth-root diffusion: sixth-root diffusion with a learned scale (`sixthroot.py`/`train_sixthroot`) - an MLP encoder, propagation powers weighted by `(1 + s k) ** (-1/6)` normalized over k = 0..K (weights sum to exactly 1 for every s >= 0), the only learned filter parameter the scale s trained in log space from 1.0 through the closed-form gradient `(1/6) * theta_k * (E_theta[a] - a_k)` with `a_k = s k / (1 + s k)` (numeric-gradient-checked end to end, including log s); s = 0 is exactly the uniform average, pinned in tests; the tail falls as k ** (-1/6), the heaviest power tail in the family, heavier than the fifth root (at s = 1 and k = 10, 0.670 of the head against 0.619); on the seed-7 dense ring it matches Fifth-root diffusion at the ceiling (AUC 1.000 / F1 1.000 on the example split), with the learned s falling 1.000 to 0.861 (mean hops 4.65, theta_0 0.116 to theta_10 0.079), so training widens the walk under the heaviest power tail in the family
+* [x] Seventh-root diffusion: seventh-root diffusion with a learned scale (`seventhroot.py`/`train_seventhroot`) - an MLP encoder, propagation powers weighted by `(1 + s k) ** (-1/7)` normalized over k = 0..K (weights sum to exactly 1 for every s >= 0), the only learned filter parameter the scale s trained in log space from 1.0 through the closed-form gradient `(1/7) * theta_k * (E_theta[a] - a_k)` with `a_k = s k / (1 + s k)` (numeric-gradient-checked end to end, including log s); s = 0 is exactly the uniform average, pinned in tests; the tail falls as k ** (-1/7), the heaviest power tail in the family, heavier than the sixth root (at s = 1 and k = 10, 0.710 of the head against 0.670); on the seed-7 dense ring it matches Sixth-root diffusion at the ceiling (AUC 1.000 / F1 1.000 on the example split), with the learned s falling 1.000 to 0.867 (mean hops 4.70, theta_0 0.112 to theta_10 0.081), so training widens the walk under the heaviest power tail in the family
 * [x] GRAND: Graph Random Neural Network with DropNode (Feng et al., `grand.py`/`train_grand`) - an MLP encoder, a parameter-free averaged propagation of order K = 5 over the hidden states (the S2GC filter, reused), and a linear head, trained on DropNode samples: each batch zeroing every node's profile independently with probability `drop_rate` (survivors scaled by `1 / (1 - drop_rate)`, a fresh mask per batch from a dedicated seed stream, the mask recorded on the model), full backprop through the symmetric averaged propagation in the deterministic rate-0 mode (numeric-gradient-checked end to end); rate 0 is exactly the unaugmented model and `predict` never drops, both pinned in tests; on the seed-7 dense ring it reaches AUC 0.917 / F1 0.571 against the identical no-drop control's 0.935 / 0.667 on clean data, and holds AUC 0.926 when 30 percent of profiles are deleted where the control falls to 0.870; one DropNode sample per batch and no consistency regularizer, so this is DropNode plus averaged propagation, not the paper's full objective
 
 ## Tests

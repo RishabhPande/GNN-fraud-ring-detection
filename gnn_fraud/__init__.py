@@ -30,6 +30,7 @@ from gnn_fraud.cuberoot import CubeRootDiffusion, cuberoot_coeffs, cuberoot_coef
 from gnn_fraud.fourthroot import FourthRootDiffusion, diffusion_powers_fourthroot, fourthroot_coeffs, fourthroot_coeffs_grad_log_s, fourthroot_raw
 from gnn_fraud.fifthroot import FifthRootDiffusion, diffusion_powers_fifthroot, fifthroot_coeffs, fifthroot_coeffs_grad_log_s, fifthroot_raw
 from gnn_fraud.sixthroot import SixthRootDiffusion, diffusion_powers_sixthroot, sixthroot_coeffs, sixthroot_coeffs_grad_log_s, sixthroot_raw
+from gnn_fraud.seventhroot import SeventhRootDiffusion, diffusion_powers_seventhroot, seventhroot_coeffs, seventhroot_coeffs_grad_log_s, seventhroot_raw
 from gnn_fraud.cheb import ChebLayer, GraphChebyshev
 from gnn_fraud.chebii import (
     ChebNetII,
@@ -153,6 +154,7 @@ from gnn_fraud.train import (
     train_fourthroot,
     train_fifthroot,
     train_sixthroot,
+    train_seventhroot,
     train_cheb,
     train_chebii,
     train_dagnn,
@@ -241,6 +243,11 @@ __all__ = [
     "FourthRootDiffusion",
     "FifthRootDiffusion",
     "SixthRootDiffusion",
+    "SeventhRootDiffusion",
+    "seventhroot_coeffs",
+    "seventhroot_coeffs_grad_log_s",
+    "seventhroot_raw",
+    "diffusion_powers_seventhroot",
     "sixthroot_coeffs",
     "sixthroot_coeffs_grad_log_s",
     "sixthroot_raw",
@@ -462,6 +469,7 @@ __all__ = [
     "train_fourthroot",
     "train_fifthroot",
     "train_sixthroot",
+    "train_seventhroot",
     "train_cheb",
     "train_chebii",
     "train_dagnn",
