@@ -2,10 +2,21 @@
 
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
+
+
+def _check_lengths(y_true: list[int], y_score: list[float]) -> None:
+    # zip() would otherwise score only the overlap and report it as the result
+    if len(y_true) != len(y_score):
+        raise ValueError(
+            f"y_true has {len(y_true)} items but y_score has {len(y_score)}"
+        )
+
 
 def precision_recall_f1(y_true: list[int], y_score: list[float],
                         threshold: float = 0.5) -> dict[str, float]:
     """Binary metrics at a fixed decision threshold."""
+    _check_lengths(y_true, y_score)
     tp = fp = fn = 0
     for y, s in zip(y_true, y_score):
         pred = 1 if s >= threshold else 0
@@ -27,18 +38,19 @@ def roc_auc(y_true: list[int], y_score: list[float]) -> float:
     """ROC-AUC via the Mann-Whitney U statistic, with tie correction.
 
     AUC = P(score(positive) > score(negative)) + 0.5 * P(tie).
+    Uses sorted negatives, so it stays fast on large splits.
     """
+    _check_lengths(y_true, y_score)
     pos = [s for y, s in zip(y_true, y_score) if y == 1]
     neg = [s for y, s in zip(y_true, y_score) if y == 0]
     if not pos or not neg:
         return 0.5
-    wins = ties = 0.0
+    neg.sort()
+    wins = ties = 0
     for p in pos:
-        for n in neg:
-            if p > n:
-                wins += 1.0
-            elif p == n:
-                ties += 1.0
+        below = bisect_left(neg, p)
+        wins += below
+        ties += bisect_right(neg, p) - below
     return (wins + 0.5 * ties) / (len(pos) * len(neg))
 
 
