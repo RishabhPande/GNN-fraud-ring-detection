@@ -3,7 +3,8 @@ import random
 
 import pytest
 
-from gnn_fraud.evaluate import evaluate_all, precision_recall_f1, roc_auc
+from gnn_fraud.evaluate import (best_threshold_f1, evaluate_all,
+                                precision_recall_f1, roc_auc)
 
 
 @pytest.mark.parametrize("metric", [precision_recall_f1, roc_auc, evaluate_all])
@@ -23,3 +24,10 @@ def test_auc_matches_the_pairwise_definition():
             continue
         expected = sum((p > n) + 0.5 * (p == n) for p in pos for n in neg)
         assert roc_auc(y, s) == pytest.approx(expected / (len(pos) * len(neg)))
+
+
+@pytest.mark.parametrize("metric", [precision_recall_f1, roc_auc, evaluate_all,
+                                    best_threshold_f1])
+def test_nan_scores_are_rejected(metric):
+    with pytest.raises(ValueError, match="NaN"):
+        metric([1, 0, 1, 0], [0.9, float("nan"), 0.4, 0.2])
